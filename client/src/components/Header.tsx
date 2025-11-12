@@ -19,11 +19,9 @@ export function Header() {
   return (
     <header className="sticky top-0 z-50 w-full border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
       <div className="container flex h-16 items-center justify-between px-6">
-        <Link href="/">
-          <a className="flex items-center gap-2 hover-elevate active-elevate-2 rounded-md px-3 py-2" data-testid="link-home">
-            <Hammer className="h-6 w-6 text-primary" />
-            <span className="font-serif text-xl font-semibold">Home.ai</span>
-          </a>
+        <Link href="/" className="flex items-center gap-2 hover-elevate active-elevate-2 rounded-md px-3 py-2" data-testid="link-home">
+          <Hammer className="h-6 w-6 text-primary" />
+          <span className="font-serif text-xl font-semibold">Home.ai</span>
         </Link>
 
         <nav className="hidden md:flex items-center gap-1">
@@ -31,16 +29,14 @@ export function Header() {
             const Icon = item.icon;
             const isActive = location === item.href;
             return (
-              <Link key={item.href} href={item.href}>
-                <a data-testid={`link-nav-${item.label.toLowerCase().replace(' ', '-')}`}>
-                  <Button
-                    variant={isActive ? "secondary" : "ghost"}
-                    className="gap-2"
-                  >
-                    <Icon className="h-4 w-4" />
-                    {item.label}
-                  </Button>
-                </a>
+              <Link key={item.href} href={item.href} data-testid={`link-nav-${item.label.toLowerCase().replace(' ', '-')}`}>
+                <Button
+                  variant={isActive ? "secondary" : "ghost"}
+                  className="gap-2"
+                >
+                  <Icon className="h-4 w-4" />
+                  {item.label}
+                </Button>
               </Link>
             );
           })}
@@ -62,13 +58,11 @@ export function Header() {
                 {navItems.map((item) => {
                   const Icon = item.icon;
                   return (
-                    <Link key={item.href} href={item.href}>
-                      <a className="w-full" data-testid={`link-mobile-${item.label.toLowerCase().replace(' ', '-')}`}>
-                        <Button variant="ghost" className="w-full justify-start gap-2">
-                          <Icon className="h-4 w-4" />
-                          {item.label}
-                        </Button>
-                      </a>
+                    <Link key={item.href} href={item.href} className="w-full" data-testid={`link-mobile-${item.label.toLowerCase().replace(' ', '-')}`}>
+                      <Button variant="ghost" className="w-full justify-start gap-2">
+                        <Icon className="h-4 w-4" />
+                        {item.label}
+                      </Button>
                     </Link>
                   );
                 })}
