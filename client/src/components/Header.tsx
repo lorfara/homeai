@@ -22,7 +22,7 @@ export function Header() {
         <Link href="/">
           <a className="flex items-center gap-2 hover-elevate active-elevate-2 rounded-md px-3 py-2" data-testid="link-home">
             <Hammer className="h-6 w-6 text-primary" />
-            <span className="font-serif text-xl font-semibold">RenovatieAI</span>
+            <span className="font-serif text-xl font-semibold">Home.ai</span>
           </a>
         </Link>
 

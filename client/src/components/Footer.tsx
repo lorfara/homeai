@@ -11,7 +11,7 @@ export function Footer() {
           <div>
             <div className="flex items-center gap-2 mb-4">
               <Hammer className="h-6 w-6 text-primary" />
-              <span className="font-serif text-xl font-semibold">RenovatieAI</span>
+              <span className="font-serif text-xl font-semibold">Home.ai</span>
             </div>
             <p className="text-sm text-muted-foreground leading-relaxed">
               Transform your home with AI-powered design, accurate cost estimates, and trusted contractors.
@@ -56,7 +56,7 @@ export function Footer() {
         </div>
 
         <div className="border-t pt-8 text-center text-sm text-muted-foreground">
-          <p>© 2025 RenovatieAI. All rights reserved. Made for the Netherlands market.</p>
+          <p>© 2025 Home.ai. All rights reserved. Made for the Netherlands market.</p>
         </div>
       </div>
     </footer>
