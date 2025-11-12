@@ -28,14 +28,6 @@ export function Hero() {
             Start Your Renovation
             <ArrowRight className="h-5 w-5" />
           </Button>
-          <Button 
-            size="lg" 
-            variant="outline" 
-            className="gap-2 text-base px-8 bg-white/10 backdrop-blur-sm border-white/30 text-white hover:bg-white/20"
-            data-testid="button-browse-designs"
-          >
-            Browse Designs
-          </Button>
         </div>
       </div>
     </section>
