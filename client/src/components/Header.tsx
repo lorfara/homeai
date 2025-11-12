@@ -11,7 +11,6 @@ export function Header() {
   const [location] = useLocation();
 
   const navItems = [
-    { href: "/", label: "Home", icon: Home },
     { href: "/wizard", label: "Start Project", icon: Hammer },
   ];
 
