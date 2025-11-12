@@ -20,13 +20,13 @@ export function Footer() {
             <h3 className="font-semibold mb-4">Platform</h3>
             <ul className="space-y-2 text-sm">
               <li>
-                <Link href="/"><a className="text-muted-foreground hover:text-foreground transition-colors">How It Works</a></Link>
+                <Link href="/" className="text-muted-foreground hover:text-foreground transition-colors">How It Works</Link>
               </li>
               <li>
-                <Link href="/wizard"><a className="text-muted-foreground hover:text-foreground transition-colors">Start Project</a></Link>
+                <Link href="/wizard" className="text-muted-foreground hover:text-foreground transition-colors">Start Project</Link>
               </li>
               <li>
-                <Link href="/contractors"><a className="text-muted-foreground hover:text-foreground transition-colors">Find Contractors</a></Link>
+                <Link href="/contractors" className="text-muted-foreground hover:text-foreground transition-colors">Find Contractors</Link>
               </li>
             </ul>
           </div>
