@@ -2,7 +2,6 @@ import { Header } from "@/components/Header";
 import { Hero } from "@/components/Hero";
 import { HowItWorks } from "@/components/HowItWorks";
 import { DesignGallery } from "@/components/DesignGallery";
-import { CostCalculatorTeaser } from "@/components/CostCalculatorTeaser";
 import { Footer } from "@/components/Footer";
 
 export default function Home() {
@@ -13,7 +12,6 @@ export default function Home() {
         <Hero />
         <HowItWorks />
         <DesignGallery />
-        <CostCalculatorTeaser />
       </main>
       <Footer />
     </div>
