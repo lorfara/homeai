@@ -1,13 +1,11 @@
 import { Hammer } from "lucide-react";
 import { Link } from "wouter";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 
 export function Footer() {
   return (
     <footer className="border-t bg-muted/30 py-12">
       <div className="container px-6">
-        <div className="grid md:grid-cols-4 gap-12 mb-12">
+        <div className="grid md:grid-cols-3 gap-12 mb-12">
           <div>
             <div className="flex items-center gap-2 mb-4">
               <Hammer className="h-6 w-6 text-primary" />
@@ -43,16 +41,6 @@ export function Footer() {
             </ul>
           </div>
 
-          <div>
-            <h3 className="font-semibold mb-4">Newsletter</h3>
-            <p className="text-sm text-muted-foreground mb-4">
-              Get renovation tips and inspiration
-            </p>
-            <div className="flex gap-2">
-              <Input placeholder="Your email" type="email" data-testid="input-newsletter-email" />
-              <Button data-testid="button-subscribe">Subscribe</Button>
-            </div>
-          </div>
         </div>
 
         <div className="border-t pt-8 text-center text-sm text-muted-foreground">
