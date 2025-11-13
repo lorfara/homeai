@@ -4,7 +4,7 @@ import { apiRequest } from "@/lib/queryClient";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
-import { Loader2, Send, Sparkles } from "lucide-react";
+import { Loader2, Send, Sparkles, Upload, X, ImageIcon } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { extractRenovationDetails } from "@shared/renovationExtractor";
 
@@ -43,6 +43,9 @@ export default function Chat() {
   const [input, setInput] = useState("");
   const [isGeneratingDesign, setIsGeneratingDesign] = useState(false);
   const [waitingForConfirmation, setWaitingForConfirmation] = useState(false);
+  const [waitingForImages, setWaitingForImages] = useState(false);
+  const [inspirationImages, setInspirationImages] = useState<string[]>([]);
+  const [kitchenPhoto, setKitchenPhoto] = useState<string>("");
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const { toast } = useToast();
 
@@ -78,8 +81,13 @@ export default function Chat() {
       };
       setMessages((prev) => [...prev, assistantMessage]);
       
-      // Update confirmation state based on backend response
-      setWaitingForConfirmation(data.askingForConfirmation || false);
+      // If we have all info but no images yet, show image upload UI
+      if (data.askingForConfirmation && !kitchenPhoto && inspirationImages.length === 0) {
+        setWaitingForImages(true);
+        setWaitingForConfirmation(false);
+      } else {
+        setWaitingForConfirmation(data.askingForConfirmation || false);
+      }
     },
     onError: (error: any) => {
       setIsGeneratingDesign(false);
@@ -91,6 +99,38 @@ export default function Chat() {
       });
     },
   });
+
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>, type: 'inspiration' | 'kitchen') => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    // Check file size (max 5MB)
+    if (file.size > 5 * 1024 * 1024) {
+      toast({
+        title: "File too large",
+        description: "Please upload an image smaller than 5MB",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    // Convert to base64
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const base64String = reader.result as string;
+      
+      if (type === 'inspiration') {
+        setInspirationImages(prev => [...prev, base64String]);
+      } else {
+        setKitchenPhoto(base64String);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const removeInspirationImage = (index: number) => {
+    setInspirationImages(prev => prev.filter((_, i) => i !== index));
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -104,7 +144,13 @@ export default function Chat() {
     setMessages((prev) => [...prev, userMessage]);
     setInput("");
     setWaitingForConfirmation(false); // Reset confirmation state when user sends regular message
+    setWaitingForImages(false);
     chatMutation.mutate({ userMessage: input.trim(), shouldGenerate: false });
+  };
+
+  const handleContinueToConfirmation = () => {
+    setWaitingForImages(false);
+    setWaitingForConfirmation(true);
   };
 
   const handleGenerateDesign = () => {
@@ -244,10 +290,124 @@ export default function Chat() {
       {/* Input */}
       <div className="border-t bg-card">
         <div className="max-w-4xl mx-auto px-4 py-4">
-          {waitingForConfirmation && !chatMutation.isPending ? (
+          {waitingForImages && !chatMutation.isPending ? (
+            <div className="flex flex-col gap-4">
+              <div className="text-center">
+                <h3 className="font-semibold mb-2">Upload Images for Better Design</h3>
+                <p className="text-sm text-muted-foreground">
+                  Add photos of your current space and design inspiration to get 3 personalized design options
+                </p>
+              </div>
+              
+              {/* Kitchen Photo Upload */}
+              <Card className="p-4">
+                <div className="flex items-center gap-2 mb-3">
+                  <ImageIcon className="w-5 h-5 text-primary" />
+                  <h4 className="font-medium">Your Current Space</h4>
+                  <span className="text-xs text-muted-foreground">(Required)</span>
+                </div>
+                {kitchenPhoto ? (
+                  <div className="relative">
+                    <img
+                      src={kitchenPhoto}
+                      alt="Your kitchen"
+                      className="w-full h-48 object-cover rounded-md"
+                      data-testid="img-uploaded-kitchen-photo"
+                    />
+                    <Button
+                      size="sm"
+                      variant="destructive"
+                      className="absolute top-2 right-2"
+                      onClick={() => setKitchenPhoto("")}
+                      data-testid="button-remove-kitchen-photo"
+                    >
+                      <X className="w-4 h-4" />
+                    </Button>
+                  </div>
+                ) : (
+                  <label className="flex flex-col items-center gap-2 p-8 border-2 border-dashed rounded-md cursor-pointer hover-elevate">
+                    <Upload className="w-8 h-8 text-muted-foreground" />
+                    <span className="text-sm text-muted-foreground">Click to upload a photo of your space</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => handleFileUpload(e, 'kitchen')}
+                      data-testid="input-upload-kitchen-photo"
+                    />
+                  </label>
+                )}
+              </Card>
+
+              {/* Inspiration Images Upload */}
+              <Card className="p-4">
+                <div className="flex items-center gap-2 mb-3">
+                  <Sparkles className="w-5 h-5 text-primary" />
+                  <h4 className="font-medium">Design Inspiration</h4>
+                  <span className="text-xs text-muted-foreground">(Optional - up to 3)</span>
+                </div>
+                <div className="grid grid-cols-3 gap-3 mb-3">
+                  {inspirationImages.map((img, idx) => (
+                    <div key={idx} className="relative">
+                      <img
+                        src={img}
+                        alt={`Inspiration ${idx + 1}`}
+                        className="w-full h-32 object-cover rounded-md"
+                        data-testid={`img-inspiration-${idx}`}
+                      />
+                      <Button
+                        size="sm"
+                        variant="destructive"
+                        className="absolute top-1 right-1"
+                        onClick={() => removeInspirationImage(idx)}
+                        data-testid={`button-remove-inspiration-${idx}`}
+                      >
+                        <X className="w-3 h-3" />
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+                {inspirationImages.length < 3 && (
+                  <label className="flex flex-col items-center gap-2 p-6 border-2 border-dashed rounded-md cursor-pointer hover-elevate">
+                    <Upload className="w-6 h-6 text-muted-foreground" />
+                    <span className="text-sm text-muted-foreground">Add inspiration image</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => handleFileUpload(e, 'inspiration')}
+                      data-testid="input-upload-inspiration"
+                    />
+                  </label>
+                )}
+              </Card>
+
+              <div className="flex gap-2 justify-center">
+                <Button
+                  onClick={handleContinueToConfirmation}
+                  size="lg"
+                  disabled={!kitchenPhoto}
+                  data-testid="button-continue-to-confirmation"
+                >
+                  Continue to Generate
+                </Button>
+                <Button
+                  onClick={() => {
+                    setWaitingForImages(false);
+                    setWaitingForConfirmation(true);
+                  }}
+                  variant="outline"
+                  size="lg"
+                  data-testid="button-skip-images"
+                >
+                  Skip Images
+                </Button>
+              </div>
+            </div>
+          ) : waitingForConfirmation && !chatMutation.isPending ? (
             <div className="flex flex-col gap-3">
               <p className="text-sm text-muted-foreground text-center">
-                Ready to generate your design? This will take about 45-60 seconds.
+                Ready to generate your design? This will create 3 personalized options{kitchenPhoto ? " based on your photos" : ""}.
               </p>
               <div className="flex gap-2 justify-center">
                 <Button
@@ -257,15 +417,18 @@ export default function Chat() {
                   data-testid="button-generate-design"
                 >
                   <Sparkles className="w-4 h-4" />
-                  Generate Design
+                  Generate 3 Designs
                 </Button>
                 <Button
-                  onClick={() => setWaitingForConfirmation(false)}
+                  onClick={() => {
+                    setWaitingForConfirmation(false);
+                    setWaitingForImages(true);
+                  }}
                   variant="outline"
                   size="lg"
                   data-testid="button-modify-details"
                 >
-                  Modify Details
+                  {kitchenPhoto ? "Change Images" : "Modify Details"}
                 </Button>
               </div>
             </div>
