@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
 import { Loader2, Send, Sparkles } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { extractRenovationDetails } from "@shared/renovationExtractor";
 
 interface Message {
   role: "user" | "assistant";
@@ -39,6 +40,7 @@ export default function Chat() {
     },
   ]);
   const [input, setInput] = useState("");
+  const [isGeneratingDesign, setIsGeneratingDesign] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const { toast } = useToast();
 
@@ -52,6 +54,18 @@ export default function Chat() {
 
   const chatMutation = useMutation({
     mutationFn: async (userMessage: string): Promise<ChatResponse> => {
+      // Check if this might trigger design generation using the same logic as backend
+      const upcomingMessages = [
+        ...messages,
+        { role: "user" as const, content: userMessage }
+      ];
+      
+      const renovationDetails = extractRenovationDetails(upcomingMessages);
+      
+      if (renovationDetails.isComplete) {
+        setIsGeneratingDesign(true);
+      }
+
       const response = await apiRequest("POST", "/api/chat", {
         message: userMessage,
         conversationHistory: messages,
@@ -59,6 +73,7 @@ export default function Chat() {
       return await response.json();
     },
     onSuccess: (data) => {
+      setIsGeneratingDesign(false);
       const assistantMessage: Message = {
         role: "assistant",
         content: data.message,
@@ -68,6 +83,7 @@ export default function Chat() {
       setMessages((prev) => [...prev, assistantMessage]);
     },
     onError: (error: any) => {
+      setIsGeneratingDesign(false);
       toast({
         title: "Error",
         description: error.message || "Failed to send message. Please try again.",
@@ -148,26 +164,28 @@ export default function Chat() {
                       <div className="flex justify-between text-lg font-bold border-b pb-2">
                         <span>Total Estimated Cost</span>
                         <span data-testid="text-chat-estimated-cost">
-                          €{message.costBreakdown.total.toLocaleString()}
+                          €{message.costBreakdown.total?.toLocaleString() || "0"}
                         </span>
                       </div>
                       <div className="flex justify-between text-sm text-muted-foreground">
                         <span>Labor</span>
-                        <span>€{message.costBreakdown.labor.toLocaleString()}</span>
+                        <span>€{message.costBreakdown.labor?.toLocaleString() || "0"}</span>
                       </div>
                       <div className="flex justify-between text-sm text-muted-foreground">
                         <span>Materials</span>
-                        <span>€{message.costBreakdown.materials.toLocaleString()}</span>
+                        <span>€{message.costBreakdown.materials?.toLocaleString() || "0"}</span>
                       </div>
-                      <div className="mt-4 pt-3 border-t">
-                        <p className="text-sm font-medium mb-2">Detailed Breakdown</p>
-                        {Object.entries(message.costBreakdown.breakdown).map(([item, cost]) => (
-                          <div key={item} className="flex justify-between text-sm">
-                            <span className="capitalize">{item}</span>
-                            <span>€{cost.toLocaleString()}</span>
-                          </div>
-                        ))}
-                      </div>
+                      {message.costBreakdown.breakdown && (
+                        <div className="mt-4 pt-3 border-t">
+                          <p className="text-sm font-medium mb-2">Detailed Breakdown</p>
+                          {Object.entries(message.costBreakdown.breakdown).map(([item, cost]) => (
+                            <div key={item} className="flex justify-between text-sm">
+                              <span className="capitalize">{item}</span>
+                              <span>€{(cost as number)?.toLocaleString() || "0"}</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   </Card>
                 )}
@@ -186,9 +204,20 @@ export default function Chat() {
                 <Sparkles className="w-4 h-4 text-primary" />
               </div>
               <Card className="p-4 bg-card">
-                <div className="flex items-center gap-2">
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span className="text-sm text-muted-foreground">Thinking...</span>
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center gap-2">
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span className="text-sm text-muted-foreground">
+                      {isGeneratingDesign 
+                        ? "Generating your AI design..."
+                        : "Thinking..."}
+                    </span>
+                  </div>
+                  {isGeneratingDesign && (
+                    <p className="text-xs text-muted-foreground">
+                      This may take 45-60 seconds. Creating your personalized renovation visualization...
+                    </p>
+                  )}
                 </div>
               </Card>
             </div>
