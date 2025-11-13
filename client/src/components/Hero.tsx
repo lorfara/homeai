@@ -21,7 +21,7 @@ export function Hero() {
           AI-powered design generation, accurate cost estimates, and trusted contractor matching—all in one place
         </p>
         <div className="flex flex-col sm:flex-row gap-4 justify-center items-center">
-          <Link href="/wizard">
+          <Link href="/chat">
             <Button 
               size="lg" 
               className="gap-2 text-base px-8"

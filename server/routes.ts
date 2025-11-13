@@ -4,6 +4,7 @@ import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { generateRenovationDesign } from "./openai";
 import { calculateEstimatedCost } from "./utils/costEstimator";
+import { chatWithAssistant } from "./chat";
 import { z } from "zod";
 
 const generateDesignSchema = z.object({
@@ -16,6 +17,16 @@ const estimateCostSchema = z.object({
   roomType: z.string().min(1, "Room type is required"),
   style: z.string().min(1, "Style is required"),
   budget: z.number().min(1000, "Budget must be at least 1000"),
+});
+
+const chatSchema = z.object({
+  message: z.string().min(1, "Message is required"),
+  conversationHistory: z.array(
+    z.object({
+      role: z.enum(["user", "assistant"]),
+      content: z.string(),
+    })
+  ),
 });
 
 export async function registerRoutes(app: Express): Promise<Server> {
@@ -132,6 +143,64 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.status(500).json({
         success: false,
         error: error.message || "Failed to fetch contractor",
+      });
+    }
+  });
+
+  app.post("/api/chat", async (req, res) => {
+    try {
+      const validatedData = chatSchema.parse(req.body);
+      const { message, conversationHistory } = validatedData;
+
+      const { message: assistantMessage, renovationDetails } = await chatWithAssistant(
+        message,
+        conversationHistory
+      );
+
+      // If we have all the information, generate the design
+      if (renovationDetails.isComplete && renovationDetails.roomType && renovationDetails.style && renovationDetails.budget) {
+        const imageBuffer = await generateRenovationDesign(
+          renovationDetails.roomType,
+          renovationDetails.style,
+          renovationDetails.budget
+        );
+        const base64Image = imageBuffer.toString("base64");
+        const dataUrl = `data:image/png;base64,${base64Image}`;
+
+        const costEstimate = calculateEstimatedCost(
+          renovationDetails.roomType,
+          renovationDetails.style,
+          renovationDetails.budget
+        );
+
+        return res.json({
+          success: true,
+          message: assistantMessage,
+          designImageUrl: dataUrl,
+          estimatedCost: costEstimate.total,
+          costBreakdown: costEstimate,
+        });
+      }
+
+      // Otherwise, just return the chat message
+      res.json({
+        success: true,
+        message: assistantMessage,
+      });
+    } catch (error: any) {
+      console.error("Chat error:", error);
+
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({
+          success: false,
+          error: "Validation error",
+          details: error.errors,
+        });
+      }
+
+      res.status(500).json({
+        success: false,
+        error: error.message || "Failed to process chat message",
       });
     }
   });
