@@ -30,6 +30,7 @@ interface ChatResponse {
     materials: number;
     breakdown: Record<string, number>;
   };
+  askingForConfirmation?: boolean;
 }
 
 export default function Chat() {
@@ -41,6 +42,7 @@ export default function Chat() {
   ]);
   const [input, setInput] = useState("");
   const [isGeneratingDesign, setIsGeneratingDesign] = useState(false);
+  const [waitingForConfirmation, setWaitingForConfirmation] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const { toast } = useToast();
 
@@ -53,22 +55,16 @@ export default function Chat() {
   }, [messages]);
 
   const chatMutation = useMutation({
-    mutationFn: async (userMessage: string): Promise<ChatResponse> => {
-      // Check if this might trigger design generation using the same logic as backend
-      const upcomingMessages = [
-        ...messages,
-        { role: "user" as const, content: userMessage }
-      ];
-      
-      const renovationDetails = extractRenovationDetails(upcomingMessages);
-      
-      if (renovationDetails.isComplete) {
+    mutationFn: async ({ userMessage, shouldGenerate }: { userMessage: string; shouldGenerate: boolean }): Promise<ChatResponse> => {
+      // Only trigger design generation if explicitly requested via button
+      if (shouldGenerate) {
         setIsGeneratingDesign(true);
       }
 
       const response = await apiRequest("POST", "/api/chat", {
         message: userMessage,
         conversationHistory: messages,
+        isRespondingToConfirmation: shouldGenerate,
       });
       return await response.json();
     },
@@ -81,9 +77,13 @@ export default function Chat() {
         costBreakdown: data.costBreakdown,
       };
       setMessages((prev) => [...prev, assistantMessage]);
+      
+      // Update confirmation state based on backend response
+      setWaitingForConfirmation(data.askingForConfirmation || false);
     },
     onError: (error: any) => {
       setIsGeneratingDesign(false);
+      setWaitingForConfirmation(false);
       toast({
         title: "Error",
         description: error.message || "Failed to send message. Please try again.",
@@ -103,7 +103,21 @@ export default function Chat() {
 
     setMessages((prev) => [...prev, userMessage]);
     setInput("");
-    chatMutation.mutate(input.trim());
+    setWaitingForConfirmation(false); // Reset confirmation state when user sends regular message
+    chatMutation.mutate({ userMessage: input.trim(), shouldGenerate: false });
+  };
+
+  const handleGenerateDesign = () => {
+    if (chatMutation.isPending) return;
+
+    const confirmMessage: Message = {
+      role: "user",
+      content: "Yes, generate the design",
+    };
+
+    setMessages((prev) => [...prev, confirmMessage]);
+    setWaitingForConfirmation(false);
+    chatMutation.mutate({ userMessage: "Yes, generate the design", shouldGenerate: true });
   };
 
   return (
@@ -230,23 +244,50 @@ export default function Chat() {
       {/* Input */}
       <div className="border-t bg-card">
         <div className="max-w-4xl mx-auto px-4 py-4">
-          <form onSubmit={handleSubmit} className="flex gap-2">
-            <Input
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              placeholder="Type your message..."
-              disabled={chatMutation.isPending}
-              className="flex-1"
-              data-testid="input-chat-message"
-            />
-            <Button
-              type="submit"
-              disabled={!input.trim() || chatMutation.isPending}
-              data-testid="button-send-message"
-            >
-              <Send className="w-4 h-4" />
-            </Button>
-          </form>
+          {waitingForConfirmation && !chatMutation.isPending ? (
+            <div className="flex flex-col gap-3">
+              <p className="text-sm text-muted-foreground text-center">
+                Ready to generate your design? This will take about 45-60 seconds.
+              </p>
+              <div className="flex gap-2 justify-center">
+                <Button
+                  onClick={handleGenerateDesign}
+                  size="lg"
+                  className="gap-2"
+                  data-testid="button-generate-design"
+                >
+                  <Sparkles className="w-4 h-4" />
+                  Generate Design
+                </Button>
+                <Button
+                  onClick={() => setWaitingForConfirmation(false)}
+                  variant="outline"
+                  size="lg"
+                  data-testid="button-modify-details"
+                >
+                  Modify Details
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <form onSubmit={handleSubmit} className="flex gap-2">
+              <Input
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                placeholder="Type your message..."
+                disabled={chatMutation.isPending}
+                className="flex-1"
+                data-testid="input-chat-message"
+              />
+              <Button
+                type="submit"
+                disabled={!input.trim() || chatMutation.isPending}
+                data-testid="button-send-message"
+              >
+                <Send className="w-4 h-4" />
+              </Button>
+            </form>
+          )}
         </div>
       </div>
     </div>

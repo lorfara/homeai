@@ -27,6 +27,7 @@ const chatSchema = z.object({
       content: z.string(),
     })
   ),
+  isRespondingToConfirmation: z.boolean().optional().default(false),
 });
 
 export async function registerRoutes(app: Express): Promise<Server> {
@@ -150,15 +151,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/chat", async (req, res) => {
     try {
       const validatedData = chatSchema.parse(req.body);
-      const { message, conversationHistory } = validatedData;
+      const { message, conversationHistory, isRespondingToConfirmation } = validatedData;
 
-      const { message: assistantMessage, renovationDetails } = await chatWithAssistant(
+      const { message: assistantMessage, renovationDetails, readyToGenerate, askingForConfirmation } = await chatWithAssistant(
         message,
-        conversationHistory
+        conversationHistory,
+        isRespondingToConfirmation || false
       );
 
-      // If we have all the information, generate the design
-      if (renovationDetails.isComplete && renovationDetails.roomType && renovationDetails.style && renovationDetails.budget) {
+      // Only generate the design if user has confirmed AND we have all the information
+      if (readyToGenerate && renovationDetails.roomType && renovationDetails.style && renovationDetails.budget) {
         const imageBuffer = await generateRenovationDesign(
           renovationDetails.roomType,
           renovationDetails.style,
@@ -175,7 +177,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
         return res.json({
           success: true,
-          message: assistantMessage,
+          message: "Perfect! I'm generating your personalized renovation design now. This will take about 45-60 seconds...",
           designImageUrl: dataUrl,
           estimatedCost: costEstimate.total,
           costBreakdown: costEstimate,
@@ -186,6 +188,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json({
         success: true,
         message: assistantMessage,
+        askingForConfirmation,
       });
     } catch (error: any) {
       console.error("Chat error:", error);
