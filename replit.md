@@ -6,16 +6,45 @@ An AI-powered home renovation platform designed for the Dutch market that helps 
 
 ## Recent Changes (November 13, 2025)
 
-### Conversational Chat Interface (Latest)
+### Image Upload & 3-Design Generation (Latest)
+- **Image Upload Flow**: After collecting room/style/budget, users can optionally upload:
+  - Kitchen photo (required for best results, but can skip)
+  - Up to 3 inspiration images (optional)
+  - "Skip Images" button to proceed without images
+- **Async Job System**: Design generation runs asynchronously to avoid blocking chat
+  - POST /api/design-requests creates job and returns immediately
+  - GET /api/design-requests/:jobId polls status every 2 seconds
+  - Job states: pending → analyzing → generating → completed/failed
+  - 2-minute timeout with clear error handling
+- **GPT-4 Vision Analysis**: Analyzes uploaded images to extract:
+  - Kitchen features: layout, lighting, colors, materials, existing features
+  - Style cues: themes, color palettes, patterns, mood from inspiration images
+  - Analysis results incorporated into DALL-E prompts
+- **3 Parallel Design Variants**: Generates unique concepts in parallel:
+  - Classic Elegance: Timeless, sophisticated approach
+  - Modern Minimalism: Clean, functional aesthetic  
+  - Warm Contemporary: Cozy, inviting modern style
+- **Enhanced UI Display**:
+  - Each design shown in card with concept name, image, and narrative
+  - Cost breakdown displayed below all 3 designs
+  - Real-time status updates during generation ("analyzing", "generating")
+  - Failed jobs show clear error messages in chat
+- **Technical Improvements**:
+  - 25MB JSON payload limit for base64 images
+  - Fixed GET request bug (removed body from polling requests)
+  - Improved error handling with toast notifications
+  - Proper cleanup of loading states
+
+### Conversational Chat Interface
 - **ChatGPT-Style UI**: Replaced step-by-step wizard with conversational chat interface (client/src/pages/Chat.tsx)
 - **Natural Language Collection**: AI assistant uses GPT-4o-mini to naturally collect room type, style, and budget through conversation
 - **Smart Extraction**: Shared extraction logic (shared/renovationExtractor.ts) processes messages in reverse order to prioritize most recent user inputs
 - **Explicit Confirmation**: Button-based confirmation system prevents accidental design generation during data collection
-  - "Generate Design" button appears when all information is collected
+  - "Generate 3 Designs" button appears when all information is collected
   - "Modify Details" button allows users to update their choices
   - Confirmation UI reappears after modifications with updated values
-- **45-60 Second Generation**: Design generation only triggers on explicit button click with timing warning
-- **Chat Endpoint**: POST /api/chat endpoint handles conversational flow and triggers design generation when confirmed
+- **2-3 Minute Generation**: Design generation only triggers on explicit button click with timing warning
+- **Legacy Endpoint**: POST /api/chat endpoint still exists for single-design flow (deprecated)
 
 ### Backend Implementation
 - **OpenAI Integration**: Set up using Replit's AI Integrations service for DALL-E image generation (gpt-image-1 model) and GPT-4o-mini for chat
@@ -37,7 +66,15 @@ An AI-powered home renovation platform designed for the Dutch market that helps 
 **Server Framework**: Express.js with TypeScript
 
 **API Endpoints**:
-- `POST /api/chat` - Conversational AI endpoint for natural language renovation planning
+- `POST /api/design-requests` - **Primary endpoint** for async 3-design generation
+  - Request: `{ roomType, style, budget, kitchenPhoto?, inspirationImages[] }`
+  - Response: `{ jobId: string }`
+  - Creates async job and returns immediately
+- `GET /api/design-requests/:jobId` - Poll job status for async generation
+  - Response: `{ status, job: { status, results?, error? } }`
+  - Poll every 2 seconds until status is 'completed' or 'failed'
+  - Results include: designs[] with conceptName/imageUrl/narrative, costBreakdown
+- `POST /api/chat` - Conversational AI endpoint (legacy single-design flow)
   - Request: `{ message: string, conversationHistory: Message[], isRespondingToConfirmation: boolean }`
   - Response: `{ message: string, askingForConfirmation: boolean, designImageUrl?: string, costBreakdown?: object }`
   - Uses GPT-4o-mini for conversation and triggers DALL-E generation when user confirms
@@ -53,8 +90,8 @@ An AI-powered home renovation platform designed for the Dutch market that helps 
 - `GET /api/contractors/:id` - Gets single contractor details
 
 **Middleware**: 
-- `express.json()` for JSON body parsing
-- `express.urlencoded()` for form data parsing
+- `express.json({ limit: '25mb' })` for JSON body parsing with large payload support
+- `express.urlencoded({ extended: true, limit: '25mb' })` for form data parsing
 
 ### Data Storage
 
@@ -90,13 +127,37 @@ An AI-powered home renovation platform designed for the Dutch market that helps 
 ### AI Design Generation
 
 **Integration**: OpenAI API via Replit AI Integrations
-- Model: `gpt-image-1` (1024x1024 resolution)
+- Models: 
+  - `gpt-4o-mini` with Vision for image analysis
+  - `gpt-image-1` for design generation (1024x1024 resolution)
 - No API key required - uses Replit credits
 - Returns base64-encoded PNG images as data URLs
-- Generation time: 45-60 seconds
+- Generation time: 2-3 minutes for 3 variants
+
+**Vision Analysis** (server/visionAnalysis.ts):
+- `analyzeKitchenPhoto()`: Extracts layout, lighting, colors, materials, features
+- `analyzeInspirationImages()`: Extracts themes, colors, patterns, mood
+- Uses GPT-4o-mini with vision capabilities
+- Structured JSON output
+
+**Design Generation** (server/designGenerator.ts):
+- Orchestrates Phase 1 (Vision analysis) + Phase 2 (3 parallel generations)
+- Three unique concepts:
+  1. Classic Elegance: Timeless, sophisticated
+  2. Modern Minimalism: Clean, functional
+  3. Warm Contemporary: Cozy, inviting modern
+- Enhanced prompts incorporate analysis results
+- Narrative descriptions for each design
+
+**Async Job System** (server/jobs.ts):
+- In-memory job storage with status tracking
+- Job lifecycle: pending → analyzing → generating → completed/failed
+- Stores full results including 3 designs and cost breakdown
+- No automatic cleanup (jobs persist in memory)
 
 **Prompt Construction**: 
 - Includes room type, style, budget tier, and Dutch home interior context
+- Incorporates vision analysis results when images provided
 - Budget tiers: budget-friendly (<€10k), mid-range (€10k-€30k), high-end (>€30k)
 
 **File**: `server/openai.ts`

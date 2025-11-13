@@ -233,7 +233,7 @@ export default function Chat() {
 
     const poll = async () => {
       try {
-        const response = await apiRequest("GET", `/api/design-requests/${jobId}`, {});
+        const response = await apiRequest("GET", `/api/design-requests/${jobId}`);
         const data = await response.json();
 
         if (!data.success) {
