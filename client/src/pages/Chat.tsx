@@ -8,16 +8,25 @@ import { Loader2, Send, Sparkles, Upload, X, ImageIcon } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { extractRenovationDetails } from "@shared/renovationExtractor";
 
+interface DesignOption {
+  imageUrl: string;
+  conceptName: string;
+  narrative: string;
+}
+
 interface Message {
   role: "user" | "assistant";
   content: string;
   imageUrl?: string;
+  designs?: DesignOption[];
   costBreakdown?: {
     total: number;
     labor: number;
     materials: number;
     breakdown: Record<string, number>;
   };
+  jobId?: string;
+  jobStatus?: 'pending' | 'analyzing' | 'generating' | 'completed' | 'failed';
 }
 
 interface ChatResponse {
@@ -153,17 +162,155 @@ export default function Chat() {
     setWaitingForConfirmation(true);
   };
 
-  const handleGenerateDesign = () => {
+  const handleGenerateDesign = async () => {
     if (chatMutation.isPending) return;
+
+    // Extract renovation details from conversation
+    const details = extractRenovationDetails(messages);
+    if (!details.roomType || !details.style || !details.budget) {
+      toast({
+        title: "Missing Information",
+        description: "Please provide room type, style, and budget first.",
+        variant: "destructive",
+      });
+      return;
+    }
 
     const confirmMessage: Message = {
       role: "user",
-      content: "Yes, generate the design",
+      content: kitchenPhoto 
+        ? "Yes, generate designs based on my photos" 
+        : "Yes, generate the designs",
     };
 
     setMessages((prev) => [...prev, confirmMessage]);
     setWaitingForConfirmation(false);
-    chatMutation.mutate({ userMessage: "Yes, generate the design", shouldGenerate: true });
+    setIsGeneratingDesign(true);
+
+    try {
+      // Create design request with images
+      const response = await apiRequest("POST", "/api/design-requests", {
+        roomType: details.roomType,
+        style: details.style,
+        budget: details.budget,
+        kitchenPhoto,
+        inspirationImages,
+      });
+
+      const data = await response.json();
+      
+      if (!data.success || !data.jobId) {
+        throw new Error(data.error || "Failed to create design request");
+      }
+
+      // Add a status message
+      const statusMessage: Message = {
+        role: "assistant",
+        content: kitchenPhoto
+          ? "Perfect! I'm analyzing your photos and creating 3 personalized design options. This will take about 2-3 minutes..."
+          : "Great! I'm generating 3 design options for you. This will take about 2-3 minutes...",
+        jobId: data.jobId,
+        jobStatus: 'pending',
+      };
+
+      setMessages((prev) => [...prev, statusMessage]);
+
+      // Start polling for job completion
+      pollJobStatus(data.jobId);
+    } catch (error: any) {
+      setIsGeneratingDesign(false);
+      toast({
+        title: "Error",
+        description: error.message || "Failed to start design generation",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const pollJobStatus = async (jobId: string) => {
+    const maxAttempts = 120; // 2 minutes max (2 seconds per poll)
+    let attempts = 0;
+
+    const poll = async () => {
+      try {
+        const response = await apiRequest("GET", `/api/design-requests/${jobId}`, {});
+        const data = await response.json();
+
+        if (!data.success) {
+          throw new Error(data.error || "Failed to fetch job status");
+        }
+
+        const job = data.job;
+
+        // Update the message with current status
+        setMessages((prev) =>
+          prev.map((msg) =>
+            msg.jobId === jobId
+              ? { ...msg, jobStatus: job.status }
+              : msg
+          )
+        );
+
+        if (job.status === 'completed') {
+          setIsGeneratingDesign(false);
+          
+          // Update message with results
+          setMessages((prev) =>
+            prev.map((msg) =>
+              msg.jobId === jobId
+                ? {
+                    ...msg,
+                    content: "Here are your 3 personalized design options! Each offers a unique interpretation of your style.",
+                    designs: job.results?.designs || [],
+                    costBreakdown: job.results?.costBreakdown,
+                    jobStatus: 'completed',
+                  }
+                : msg
+            )
+          );
+        } else if (job.status === 'failed') {
+          setIsGeneratingDesign(false);
+          
+          // Update message to show failure
+          setMessages((prev) =>
+            prev.map((msg) =>
+              msg.jobId === jobId
+                ? {
+                    ...msg,
+                    content: "Sorry, I encountered an error while generating your designs. Please try again or contact support if the issue persists.",
+                    jobStatus: 'failed',
+                  }
+                : msg
+            )
+          );
+          
+          toast({
+            title: "Generation Failed",
+            description: job.error || "Failed to generate designs",
+            variant: "destructive",
+          });
+        } else if (attempts < maxAttempts) {
+          attempts++;
+          setTimeout(poll, 2000); // Poll every 2 seconds
+        } else {
+          setIsGeneratingDesign(false);
+          toast({
+            title: "Timeout",
+            description: "Design generation is taking longer than expected. Please try again.",
+            variant: "destructive",
+          });
+        }
+      } catch (error: any) {
+        setIsGeneratingDesign(false);
+        toast({
+          title: "Error",
+          description: error.message || "Failed to check job status",
+          variant: "destructive",
+        });
+      }
+    };
+
+    poll();
   };
 
   return (
@@ -215,6 +362,29 @@ export default function Chat() {
                       data-testid="img-chat-generated-design"
                     />
                   </Card>
+                )}
+
+                {message.designs && message.designs.length > 0 && (
+                  <div className="space-y-4">
+                    {message.designs.map((design, designIndex) => (
+                      <Card key={designIndex} className="overflow-hidden" data-testid={`design-option-${designIndex}`}>
+                        <div className="p-4 bg-muted/50 border-b">
+                          <h3 className="font-semibold text-lg">{design.conceptName}</h3>
+                        </div>
+                        <div className="p-4">
+                          <img
+                            src={design.imageUrl}
+                            alt={design.conceptName}
+                            className="w-full rounded-lg mb-3"
+                            data-testid={`img-design-${designIndex}`}
+                          />
+                          <p className="text-sm text-muted-foreground leading-relaxed">
+                            {design.narrative}
+                          </p>
+                        </div>
+                      </Card>
+                    ))}
+                  </div>
                 )}
 
                 {message.costBreakdown && (
@@ -275,7 +445,7 @@ export default function Chat() {
                   </div>
                   {isGeneratingDesign && (
                     <p className="text-xs text-muted-foreground">
-                      This may take 45-60 seconds. Creating your personalized renovation visualization...
+                      This may take 2-3 minutes. Analyzing your photos and creating 3 personalized design options...
                     </p>
                   )}
                 </div>

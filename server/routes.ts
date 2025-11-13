@@ -6,6 +6,8 @@ import { generateRenovationDesign } from "./openai";
 import { calculateEstimatedCost } from "./utils/costEstimator";
 import { chatWithAssistant } from "./chat";
 import { z } from "zod";
+import { jobManager } from "./jobs";
+import { generateThreeDesigns } from "./designGenerator";
 
 const generateDesignSchema = z.object({
   roomType: z.string().min(1, "Room type is required"),
@@ -30,10 +32,19 @@ const chatSchema = z.object({
   isRespondingToConfirmation: z.boolean().optional().default(false),
 });
 
+const designRequestSchema = z.object({
+  roomType: z.string().min(1, "Room type is required"),
+  style: z.string().min(1, "Style is required"),
+  budget: z.number().min(1000, "Budget must be at least 1000"),
+  kitchenPhoto: z.string().optional(),
+  inspirationImages: z.array(z.string()).optional().default([]),
+});
+
 export async function registerRoutes(app: Express): Promise<Server> {
   
-  app.use(express.json());
-  app.use(express.urlencoded({ extended: true }));
+  // Increase payload limit to handle large base64 images (up to 25MB)
+  app.use(express.json({ limit: '25mb' }));
+  app.use(express.urlencoded({ extended: true, limit: '25mb' }));
   
   app.post("/api/generate-design", async (req, res) => {
     try {
@@ -204,6 +215,81 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.status(500).json({
         success: false,
         error: error.message || "Failed to process chat message",
+      });
+    }
+  });
+
+  // New async design generation endpoints
+  app.post("/api/design-requests", async (req, res) => {
+    try {
+      const validatedData = designRequestSchema.parse(req.body);
+      const { roomType, style, budget, kitchenPhoto, inspirationImages } = validatedData;
+
+      // Create job
+      const jobId = jobManager.createJob({
+        roomType,
+        style,
+        budget,
+        kitchenPhoto,
+        inspirationImages: inspirationImages || [],
+      });
+
+      // Start async generation (don't await - let it run in background)
+      generateThreeDesigns(jobId).catch((error) => {
+        console.error(`Background job ${jobId} failed:`, error);
+      });
+
+      res.json({
+        success: true,
+        jobId,
+        message: "Design generation started. Use the jobId to check status.",
+      });
+    } catch (error: any) {
+      console.error("Create design request error:", error);
+
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({
+          success: false,
+          error: "Validation error",
+          details: error.errors,
+        });
+      }
+
+      res.status(500).json({
+        success: false,
+        error: error.message || "Failed to create design request",
+      });
+    }
+  });
+
+  app.get("/api/design-requests/:jobId", async (req, res) => {
+    try {
+      const { jobId } = req.params;
+      const job = jobManager.getJob(jobId);
+
+      if (!job) {
+        return res.status(404).json({
+          success: false,
+          error: "Job not found",
+        });
+      }
+
+      res.json({
+        success: true,
+        job: {
+          id: job.id,
+          status: job.status,
+          results: job.results,
+          error: job.error,
+          createdAt: job.createdAt,
+          completedAt: job.completedAt,
+        },
+      });
+    } catch (error: any) {
+      console.error("Get design request error:", error);
+      res.status(500).json({
+        success: false,
+        error: error.message || "Failed to fetch design request",
       });
     }
   });
