@@ -13,6 +13,13 @@ An AI-powered home renovation platform designed for the Dutch market that helps 
 - **Contractor API**: Added sample Dutch contractor data with GET /api/contractors endpoint and filtering support
 - **Request Validation**: Zod schema validation for all POST endpoints
 
+### Frontend Integration
+- **Navigation**: Connected "Start Your Renovation" button to wizard page using wouter Link
+- **AI Design Wizard**: Integrated RenovationWizard component with backend API
+- **Real-time Generation**: Implemented mutation-based design generation with loading states
+- **Design Display**: Shows actual AI-generated images and detailed cost breakdowns
+- **Error Handling**: Toast notifications for failed generations with recovery flow
+
 ## System Architecture
 
 ### Backend Architecture
