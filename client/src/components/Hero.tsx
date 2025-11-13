@@ -1,5 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { ArrowRight } from "lucide-react";
+import { Link } from "wouter";
 import heroImage from "@assets/generated_images/Modern_kitchen_renovation_hero_1950377f.png";
 
 export function Hero() {
@@ -20,14 +21,16 @@ export function Hero() {
           AI-powered design generation, accurate cost estimates, and trusted contractor matching—all in one place
         </p>
         <div className="flex flex-col sm:flex-row gap-4 justify-center items-center">
-          <Button 
-            size="lg" 
-            className="gap-2 text-base px-8"
-            data-testid="button-start-renovation"
-          >
-            Start Your Renovation
-            <ArrowRight className="h-5 w-5" />
-          </Button>
+          <Link href="/wizard">
+            <Button 
+              size="lg" 
+              className="gap-2 text-base px-8"
+              data-testid="button-start-renovation"
+            >
+              Start Your Renovation
+              <ArrowRight className="h-5 w-5" />
+            </Button>
+          </Link>
         </div>
       </div>
     </section>

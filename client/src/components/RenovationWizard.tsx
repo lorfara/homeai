@@ -7,6 +7,9 @@ import { Slider } from "@/components/ui/slider";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { ArrowRight, ArrowLeft, Sparkles } from "lucide-react";
+import { useMutation } from "@tanstack/react-query";
+import { apiRequest } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
 
 const roomTypes = [
   { id: "kitchen", label: "Kitchen", icon: "🍳" },
@@ -24,26 +27,58 @@ const styleOptions = [
   { id: "scandinavian", label: "Scandinavian", description: "Light, natural, functional" },
 ];
 
+interface DesignResponse {
+  success: boolean;
+  designImageUrl: string;
+  estimatedCost: number;
+  costBreakdown: {
+    baseLabor: number;
+    materials: number;
+    total: number;
+    breakdown: Record<string, number>;
+  };
+}
+
 export function RenovationWizard() {
   const [step, setStep] = useState(1);
   const [selectedRoom, setSelectedRoom] = useState("");
   const [selectedStyle, setSelectedStyle] = useState("");
   const [budget, setBudget] = useState([25000]);
-  const [isGenerating, setIsGenerating] = useState(false);
+  const [designData, setDesignData] = useState<DesignResponse | null>(null);
+  const { toast } = useToast();
 
   const totalSteps = 4;
   const progress = (step / totalSteps) * 100;
 
+  const generateDesignMutation = useMutation({
+    mutationFn: async (): Promise<DesignResponse> => {
+      const response = await apiRequest("POST", "/api/generate-design", {
+        roomType: selectedRoom,
+        style: selectedStyle,
+        budget: budget[0],
+      });
+      return await response.json();
+    },
+    onSuccess: (data) => {
+      setDesignData(data);
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Design Generation Failed",
+        description: error.message || "Failed to generate design. Please try again.",
+        variant: "destructive",
+      });
+      setStep(3);
+    },
+  });
+
   const handleNext = () => {
-    if (step < totalSteps) {
+    if (step < 3) {
       setStep(step + 1);
-    }
-    if (step === 3) {
-      setIsGenerating(true);
-      setTimeout(() => {
-        setIsGenerating(false);
-        setStep(4);
-      }, 2000);
+    } else if (step === 3) {
+      setDesignData(null);
+      setStep(4);
+      generateDesignMutation.mutate();
     }
   };
 
@@ -152,27 +187,51 @@ export function RenovationWizard() {
 
             {step === 4 && (
               <div className="text-center py-12">
-                {isGenerating ? (
+                {generateDesignMutation.isPending ? (
                   <div className="space-y-4">
                     <Sparkles className="h-16 w-16 mx-auto text-primary animate-pulse" />
-                    <h3 className="text-xl font-semibold">Generating your design...</h3>
-                    <p className="text-muted-foreground">This will take just a moment</p>
+                    <h3 className="text-xl font-semibold">Generating your AI design...</h3>
+                    <p className="text-muted-foreground">This may take up to 60 seconds</p>
                   </div>
-                ) : (
+                ) : designData ? (
                   <div className="space-y-6">
-                    <div className="w-full h-64 bg-muted rounded-lg flex items-center justify-center">
-                      <p className="text-muted-foreground">AI-generated design preview</p>
+                    <div className="w-full rounded-lg overflow-hidden">
+                      <img 
+                        src={designData.designImageUrl} 
+                        alt="AI-generated renovation design" 
+                        className="w-full h-auto"
+                        data-testid="img-generated-design"
+                      />
                     </div>
                     <h3 className="text-2xl font-semibold">Your Design is Ready!</h3>
-                    <p className="text-muted-foreground">
-                      Estimated cost: <span className="text-primary font-semibold text-lg">€{budget[0].toLocaleString()}</span>
-                    </p>
+                    <div className="bg-muted/50 rounded-lg p-6 space-y-3">
+                      <div className="flex justify-between items-baseline">
+                        <span className="text-muted-foreground">Estimated Total Cost:</span>
+                        <span className="text-primary font-semibold text-2xl" data-testid="text-estimated-cost">
+                          €{designData.estimatedCost.toLocaleString()}
+                        </span>
+                      </div>
+                      <div className="flex justify-between text-sm">
+                        <span className="text-muted-foreground">Labor:</span>
+                        <span>€{designData.costBreakdown.baseLabor.toLocaleString()}</span>
+                      </div>
+                      <div className="flex justify-between text-sm">
+                        <span className="text-muted-foreground">Materials:</span>
+                        <span>€{designData.costBreakdown.materials.toLocaleString()}</span>
+                      </div>
+                      {Object.entries(designData.costBreakdown.breakdown).map(([key, value]) => (
+                        <div key={key} className="flex justify-between text-sm text-muted-foreground">
+                          <span className="capitalize">{key}:</span>
+                          <span>€{value.toLocaleString()}</span>
+                        </div>
+                      ))}
+                    </div>
                     <div className="flex gap-4 justify-center">
                       <Button size="lg" data-testid="button-save-project">Save Project</Button>
                       <Button size="lg" variant="outline" data-testid="button-find-contractors">Find Contractors</Button>
                     </div>
                   </div>
-                )}
+                ) : null}
               </div>
             )}
           </CardContent>
@@ -182,7 +241,7 @@ export function RenovationWizard() {
           <Button
             variant="outline"
             onClick={handleBack}
-            disabled={step === 1 || isGenerating}
+            disabled={step === 1 || generateDesignMutation.isPending}
             data-testid="button-wizard-back"
           >
             <ArrowLeft className="h-4 w-4 mr-2" />
@@ -194,11 +253,11 @@ export function RenovationWizard() {
               disabled={
                 (step === 1 && !selectedRoom) ||
                 (step === 2 && !selectedStyle) ||
-                isGenerating
+                generateDesignMutation.isPending
               }
               data-testid="button-wizard-next"
             >
-              Next
+              {step === 3 ? 'Generate Design' : 'Next'}
               <ArrowRight className="h-4 w-4 ml-2" />
             </Button>
           )}
