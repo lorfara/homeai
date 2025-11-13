@@ -34,6 +34,9 @@ interface Message {
     style?: string;
     budget?: number;
   };
+  // Message-specific image state
+  kitchenPhoto?: string;
+  inspirationImages?: string[];
 }
 
 interface ChatResponse {
@@ -58,8 +61,6 @@ export default function Chat() {
   ]);
   const [input, setInput] = useState("");
   const [isGeneratingDesign, setIsGeneratingDesign] = useState(false);
-  const [inspirationImages, setInspirationImages] = useState<string[]>([]);
-  const [kitchenPhoto, setKitchenPhoto] = useState<string>("");
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const { toast } = useToast();
 
@@ -116,7 +117,7 @@ export default function Chat() {
     },
   });
 
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>, type: 'inspiration' | 'kitchen') => {
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>, type: 'inspiration' | 'kitchen', messageIndex: number) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -135,17 +136,33 @@ export default function Chat() {
     reader.onloadend = () => {
       const base64String = reader.result as string;
       
-      if (type === 'inspiration') {
-        setInspirationImages(prev => [...prev, base64String]);
-      } else {
-        setKitchenPhoto(base64String);
-      }
+      // Update the specific message's images
+      setMessages((prev) =>
+        prev.map((msg, idx) => {
+          if (idx !== messageIndex) return msg;
+          
+          if (type === 'inspiration') {
+            return { 
+              ...msg, 
+              inspirationImages: [...(msg.inspirationImages ?? []), base64String] 
+            };
+          } else {
+            return { ...msg, kitchenPhoto: base64String };
+          }
+        })
+      );
     };
     reader.readAsDataURL(file);
   };
 
-  const removeInspirationImage = (index: number) => {
-    setInspirationImages(prev => prev.filter((_, i) => i !== index));
+  const removeInspirationImage = (messageIndex: number, imageIndex: number) => {
+    setMessages((prev) =>
+      prev.map((msg, idx) =>
+        idx === messageIndex
+          ? { ...msg, inspirationImages: (msg.inspirationImages ?? []).filter((_, i) => i !== imageIndex) }
+          : msg
+      )
+    );
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -198,6 +215,17 @@ export default function Chat() {
   const handleGenerateDesign = async () => {
     if (chatMutation.isPending) return;
 
+    // Find the most recent message with confirmation UI to get its images
+    const confirmationMessage = [...messages].reverse().find(msg => msg.showConfirmation);
+    if (!confirmationMessage) {
+      toast({
+        title: "Error",
+        description: "No confirmation found. Please complete the conversation first.",
+        variant: "destructive",
+      });
+      return;
+    }
+
     // Extract renovation details from conversation
     const details = extractRenovationDetails(messages);
     if (!details.roomType || !details.style || !details.budget) {
@@ -208,6 +236,10 @@ export default function Chat() {
       });
       return;
     }
+
+    // Get images from the confirmation message
+    const kitchenPhoto = confirmationMessage.kitchenPhoto;
+    const inspirationImages = confirmationMessage.inspirationImages ?? [];
 
     const confirmMessage: Message = {
       role: "user",
@@ -220,7 +252,7 @@ export default function Chat() {
     setIsGeneratingDesign(true);
 
     try {
-      // Create design request with images
+      // Create design request with images from confirmation message
       const response = await apiRequest("POST", "/api/design-requests", {
         roomType: details.roomType,
         style: details.style,
@@ -469,14 +501,20 @@ export default function Chat() {
                           <ImageIcon className="w-4 h-4 text-primary" />
                           <span className="text-sm font-medium">Current Space Photo</span>
                         </div>
-                        {kitchenPhoto ? (
+                        {message.kitchenPhoto ? (
                           <div className="relative">
-                            <img src={kitchenPhoto} alt="Kitchen" className="w-full rounded-lg h-32 object-cover" />
+                            <img src={message.kitchenPhoto} alt="Kitchen" className="w-full rounded-lg h-32 object-cover" />
                             <Button
                               size="icon"
                               variant="destructive"
                               className="absolute top-2 right-2"
-                              onClick={() => setKitchenPhoto("")}
+                              onClick={() => {
+                                setMessages((prev) =>
+                                  prev.map((msg, idx) =>
+                                    idx === index ? { ...msg, kitchenPhoto: undefined } : msg
+                                  )
+                                );
+                              }}
                             >
                               <X className="w-4 h-4" />
                             </Button>
@@ -486,7 +524,7 @@ export default function Chat() {
                             <input
                               type="file"
                               accept="image/*"
-                              onChange={(e) => handleFileUpload(e, 'kitchen')}
+                              onChange={(e) => handleFileUpload(e, 'kitchen', index)}
                               className="hidden"
                               id={`kitchen-upload-${index}`}
                             />
@@ -506,33 +544,33 @@ export default function Chat() {
                       <div>
                         <div className="flex items-center gap-2 mb-2">
                           <Sparkles className="w-4 h-4 text-primary" />
-                          <span className="text-sm font-medium">Design Inspiration ({inspirationImages.length}/3)</span>
+                          <span className="text-sm font-medium">Design Inspiration ({(message.inspirationImages ?? []).length}/3)</span>
                         </div>
                         <div className="grid grid-cols-3 gap-2">
-                          {inspirationImages.map((img, imgIdx) => (
+                          {(message.inspirationImages ?? []).map((img, imgIdx) => (
                             <div key={imgIdx} className="relative">
                               <img src={img} alt={`Inspiration ${imgIdx + 1}`} className="w-full rounded h-20 object-cover" />
                               <Button
                                 size="icon"
                                 variant="destructive"
                                 className="absolute top-1 right-1 h-6 w-6"
-                                onClick={() => removeInspirationImage(imgIdx)}
+                                onClick={() => removeInspirationImage(index, imgIdx)}
                               >
                                 <X className="w-3 h-3" />
                               </Button>
                             </div>
                           ))}
-                          {inspirationImages.length < 3 && (
+                          {(message.inspirationImages ?? []).length < 3 && (
                             <div>
                               <input
                                 type="file"
                                 accept="image/*"
-                                onChange={(e) => handleFileUpload(e, 'inspiration')}
+                                onChange={(e) => handleFileUpload(e, 'inspiration', index)}
                                 className="hidden"
-                                id={`inspiration-upload-${index}-${inspirationImages.length}`}
+                                id={`inspiration-upload-${index}-${(message.inspirationImages ?? []).length}`}
                               />
-                              <label htmlFor={`inspiration-upload-${index}-${inspirationImages.length}`}>
-                                <Button variant="outline" className="w-full h-20" asChild data-testid={`button-upload-inspiration-${inspirationImages.length}`}>
+                              <label htmlFor={`inspiration-upload-${index}-${(message.inspirationImages ?? []).length}`}>
+                                <Button variant="outline" className="w-full h-20" asChild data-testid={`button-upload-inspiration-${(message.inspirationImages ?? []).length}`}>
                                   <span className="flex flex-col items-center justify-center">
                                     <Upload className="w-4 h-4 mb-1" />
                                     <span className="text-xs">Add</span>
@@ -583,11 +621,11 @@ export default function Chat() {
                           <p>
                             <span className="font-medium">Budget:</span> €{message.confirmationDetails.budget?.toLocaleString()}
                           </p>
-                          {kitchenPhoto && (
+                          {message.kitchenPhoto && (
                             <p className="text-muted-foreground">✓ Space photo included</p>
                           )}
-                          {inspirationImages.length > 0 && (
-                            <p className="text-muted-foreground">✓ {inspirationImages.length} inspiration image(s)</p>
+                          {(message.inspirationImages ?? []).length > 0 && (
+                            <p className="text-muted-foreground">✓ {(message.inspirationImages ?? []).length} inspiration image(s)</p>
                           )}
                         </div>
                       </div>
