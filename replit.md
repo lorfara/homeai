@@ -6,7 +6,17 @@ An AI-powered home renovation platform designed for the Dutch market that helps 
 
 ## Recent Changes (November 13, 2025)
 
-### Image Upload & 3-Design Generation (Latest)
+### Message-Level State Architecture (Latest)
+- **Inline Chat UI**: All interactive elements (image upload, confirmation) now appear inline within assistant messages instead of separate footer sections
+- **Message-Level Image Isolation**: Each message owns its own images (`kitchenPhoto`, `inspirationImages`) instead of global component state
+  - Prevents coupling between multiple confirmations in the same conversation
+  - Image uploads/removals operate on specific message via message index
+  - Design generation finds most recent confirmation message and uses its images
+  - Lazy initialization with safe defaults (`message.inspirationImages ?? []`)
+- **Improved Maintainability**: Cleaner architecture with explicit message-level flags (`showImageUpload`, `showConfirmation`) replacing global state
+- **Budget Before Images**: Conversation flow ensures budget question is asked before image upload UI appears
+
+### Image Upload & 3-Design Generation
 - **Image Upload Flow**: After collecting room/style/budget, users can optionally upload:
   - Kitchen photo (required for best results, but can skip)
   - Up to 3 inspiration images (optional)
