@@ -12,6 +12,12 @@ interface DesignOption {
   imageUrl: string;
   conceptName: string;
   narrative: string;
+  costBreakdown?: {
+    total: number;
+    labor: number;
+    materials: number;
+    breakdown: Record<string, number>;
+  };
 }
 
 interface Message {
@@ -429,22 +435,55 @@ export default function Chat() {
                 )}
 
                 {message.designs && message.designs.length > 0 && (
-                  <div className="space-y-4">
+                  <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
                     {message.designs.map((design, designIndex) => (
-                      <Card key={designIndex} className="overflow-hidden" data-testid={`design-option-${designIndex}`}>
-                        <div className="p-4 bg-muted/50 border-b">
-                          <h3 className="font-semibold text-lg">{design.conceptName}</h3>
+                      <Card key={designIndex} className="overflow-hidden flex flex-col" data-testid={`design-option-${designIndex}`}>
+                        <div className="p-3 bg-muted/50 border-b">
+                          <h3 className="font-semibold text-base">{design.conceptName}</h3>
                         </div>
-                        <div className="p-4">
+                        <div className="p-3 flex-1 flex flex-col">
                           <img
                             src={design.imageUrl}
                             alt={design.conceptName}
                             className="w-full rounded-lg mb-3"
                             data-testid={`img-design-${designIndex}`}
                           />
-                          <p className="text-sm text-muted-foreground leading-relaxed">
+                          <p className="text-xs text-muted-foreground leading-relaxed mb-3">
                             {design.narrative}
                           </p>
+                          {design.costBreakdown && (
+                            <div className="mt-auto pt-3 border-t space-y-2">
+                              <div className="flex justify-between text-sm font-bold">
+                                <span>Total</span>
+                                <span data-testid={`text-cost-${designIndex}`}>
+                                  €{design.costBreakdown.total?.toLocaleString() || "0"}
+                                </span>
+                              </div>
+                              <div className="flex justify-between text-xs text-muted-foreground">
+                                <span>Labor</span>
+                                <span>€{design.costBreakdown.labor?.toLocaleString() || "0"}</span>
+                              </div>
+                              <div className="flex justify-between text-xs text-muted-foreground">
+                                <span>Materials</span>
+                                <span>€{design.costBreakdown.materials?.toLocaleString() || "0"}</span>
+                              </div>
+                              {design.costBreakdown.breakdown && (
+                                <details className="text-xs">
+                                  <summary className="cursor-pointer font-medium text-muted-foreground hover-elevate p-1 rounded">
+                                    View Details
+                                  </summary>
+                                  <div className="mt-2 space-y-1 pl-2">
+                                    {Object.entries(design.costBreakdown.breakdown).map(([item, cost]) => (
+                                      <div key={item} className="flex justify-between">
+                                        <span className="capitalize">{item}</span>
+                                        <span>€{(cost as number)?.toLocaleString() || "0"}</span>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </details>
+                              )}
+                            </div>
+                          )}
                         </div>
                       </Card>
                     ))}
