@@ -20,20 +20,30 @@ export async function generateThreeDesigns(jobId: string): Promise<void> {
     // Update status to analyzing
     jobManager.updateJob(jobId, { status: 'analyzing' });
 
-    // Phase 1: Analyze images with GPT-4 Vision
+    // Phase 1: Analyze images with GPT-4 Vision (with fallback)
     let kitchenAnalysis = null;
     let inspirationAnalysis = null;
 
     if (job.kitchenPhoto) {
-      console.log(`Analyzing kitchen photo for job ${jobId}...`);
-      kitchenAnalysis = await analyzeKitchenPhoto(job.kitchenPhoto);
-      console.log(`Kitchen analysis complete:`, kitchenAnalysis);
+      try {
+        console.log(`Analyzing kitchen photo for job ${jobId}...`);
+        kitchenAnalysis = await analyzeKitchenPhoto(job.kitchenPhoto);
+        console.log(`Kitchen analysis complete:`, kitchenAnalysis);
+      } catch (error: any) {
+        console.warn(`Vision analysis failed for kitchen photo, continuing without it:`, error.message);
+        // Continue without kitchen analysis
+      }
     }
 
     if (job.inspirationImages.length > 0) {
-      console.log(`Analyzing ${job.inspirationImages.length} inspiration images for job ${jobId}...`);
-      inspirationAnalysis = await analyzeInspirationImages(job.inspirationImages);
-      console.log(`Inspiration analysis complete:`, inspirationAnalysis);
+      try {
+        console.log(`Analyzing ${job.inspirationImages.length} inspiration images for job ${jobId}...`);
+        inspirationAnalysis = await analyzeInspirationImages(job.inspirationImages);
+        console.log(`Inspiration analysis complete:`, inspirationAnalysis);
+      } catch (error: any) {
+        console.warn(`Vision analysis failed for inspiration images, continuing without it:`, error.message);
+        // Continue without inspiration analysis
+      }
     }
 
     // Update status to generating
