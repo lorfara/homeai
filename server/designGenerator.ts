@@ -1,7 +1,7 @@
 import { analyzeKitchenPhoto, analyzeInspirationImages } from "./visionAnalysis";
 import { calculateEstimatedCost } from "./utils/costEstimator";
 import { jobManager, DesignJob } from "./jobs";
-import OpenAI from "openai";
+import OpenAI, { toFile } from "openai";
 import { Buffer } from "node:buffer";
 
 const openai = new OpenAI({
@@ -111,44 +111,54 @@ async function generateSingleDesign(
 
   const concept = concepts[variantNumber - 1];
 
-  // Build enhanced prompt incorporating all analysis
+  // Build renovation prompt for editing
   let promptParts = [
-    `Professional interior design photograph of a ${job.roomType} renovation in ${job.style} style.`,
-    `Design concept: ${concept.name} - ${concept.emphasis}.`,
+    `Transform this ${job.roomType} with a ${job.style} style renovation.`,
+    `Apply ${concept.name} design concept: ${concept.emphasis}.`,
   ];
 
-  if (kitchenAnalysis) {
-    promptParts.push(
-      `Space characteristics: ${kitchenAnalysis.layout} layout, ${kitchenAnalysis.dimensions} size, ${kitchenAnalysis.lighting} lighting.`
-    );
-    if (kitchenAnalysis.features.length > 0) {
-      promptParts.push(`Key features: ${kitchenAnalysis.features.join(", ")}.`);
-    }
-  }
-
   if (inspirationAnalysis && inspirationAnalysis.themes.length > 0) {
-    promptParts.push(`Inspired by: ${inspirationAnalysis.themes.join(", ")} themes.`);
+    promptParts.push(`Incorporate ${inspirationAnalysis.themes.join(", ")} elements.`);
     if (inspirationAnalysis.colors.length > 0) {
-      promptParts.push(`Color palette: ${inspirationAnalysis.colors.join(", ")}.`);
+      promptParts.push(`Use colors: ${inspirationAnalysis.colors.join(", ")}.`);
     }
   }
 
   // Add budget tier context
   const budgetTier = job.budget < 10000 ? "budget-friendly" : 
                      job.budget < 30000 ? "mid-range" : "high-end";
-  promptParts.push(`${budgetTier} renovation quality.`);
-  promptParts.push(`Dutch home interior, high-quality realistic photograph, professional lighting, architectural photography.`);
+  promptParts.push(`${budgetTier} quality finishes.`);
+  promptParts.push(`Professional interior design, realistic, maintain the room structure.`);
 
   const prompt = promptParts.join(" ");
 
-  console.log(`Generating design variant ${variantNumber}:`, prompt.substring(0, 100) + "...");
+  console.log(`Generating design variant ${variantNumber} (${job.kitchenPhoto ? 'editing existing space' : 'from scratch'}):`, prompt.substring(0, 100) + "...");
 
-  // Generate image using custom prompt
-  const response = await openai.images.generate({
-    model: "gpt-image-1",
-    prompt,
-    size: "1024x1024",
-  });
+  let response;
+  
+  if (job.kitchenPhoto) {
+    // Use image editing to transform the existing space
+    // Convert base64 to buffer
+    const base64Data = job.kitchenPhoto.replace(/^data:image\/\w+;base64,/, '');
+    const imageBuffer = Buffer.from(base64Data, 'base64');
+    
+    // Create a File object using OpenAI's toFile helper
+    const file = await toFile(imageBuffer, 'kitchen.png', { type: 'image/png' });
+    
+    response = await openai.images.edit({
+      model: "gpt-image-1",
+      image: file,
+      prompt,
+    });
+  } else {
+    // Generate from scratch if no photo provided
+    const fullPrompt = `Professional interior design photograph of a ${job.roomType} renovation in ${job.style} style. ${prompt}`;
+    response = await openai.images.generate({
+      model: "gpt-image-1",
+      prompt: fullPrompt,
+      size: "1024x1024",
+    });
+  }
 
   if (!response.data || !response.data[0]?.b64_json) {
     throw new Error("Failed to generate design image");
@@ -159,7 +169,7 @@ async function generateSingleDesign(
   const base64Image = `data:image/png;base64,${imageBuffer.toString("base64")}`;
 
   // Create narrative description
-  const narrative = createNarrative(concept, job, kitchenAnalysis, inspirationAnalysis);
+  const narrative = createNarrative(concept, job, kitchenAnalysis, inspirationAnalysis, !!job.kitchenPhoto);
 
   return {
     imageUrl: base64Image,
@@ -172,10 +182,13 @@ function createNarrative(
   concept: { name: string; emphasis: string },
   job: DesignJob,
   kitchenAnalysis: any,
-  inspirationAnalysis: any
+  inspirationAnalysis: any,
+  hasPhoto: boolean
 ): string {
   const parts = [
-    `This ${concept.name} design brings ${concept.emphasis} to your ${job.roomType}.`,
+    hasPhoto 
+      ? `This ${concept.name} transformation of your ${job.roomType} brings ${concept.emphasis}.`
+      : `This ${concept.name} design brings ${concept.emphasis} to your ${job.roomType}.`,
   ];
 
   if (kitchenAnalysis && kitchenAnalysis.layout !== "unknown") {
