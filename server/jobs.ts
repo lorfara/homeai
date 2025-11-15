@@ -13,6 +13,12 @@ export interface DesignJob {
       imageUrl: string;
       conceptName: string;
       narrative: string;
+      costBreakdown: {
+        total: number;
+        labor: number;
+        materials: number;
+        breakdown: Record<string, number>;
+      };
     }>;
     costBreakdown: {
       total: number;

@@ -92,20 +92,33 @@ async function generateSingleDesign(
   kitchenAnalysis: any,
   inspirationAnalysis: any,
   variantNumber: number
-): Promise<{ imageUrl: string; conceptName: string; narrative: string }> {
-  // Create variant-specific prompts
+): Promise<{ 
+  imageUrl: string; 
+  conceptName: string; 
+  narrative: string;
+  costBreakdown: {
+    total: number;
+    labor: number;
+    materials: number;
+    breakdown: Record<string, number>;
+  };
+}> {
+  // Create variant-specific prompts with cost multipliers
   const concepts = [
     {
       name: "Classic Elegance",
       emphasis: "timeless design with refined details and sophisticated materials",
+      costMultiplier: 1.15, // Higher cost for classic materials
     },
     {
       name: "Modern Minimalism",
       emphasis: "clean lines, minimal ornamentation, and functional efficiency",
+      costMultiplier: 0.95, // Lower cost due to simplicity
     },
     {
       name: "Warm Contemporary",
       emphasis: "inviting textures, natural materials, and comfortable modern aesthetic",
+      costMultiplier: 1.05, // Moderate cost for natural materials
     },
   ];
 
@@ -171,15 +184,33 @@ async function generateSingleDesign(
   // Create narrative description
   const narrative = createNarrative(concept, job, kitchenAnalysis, inspirationAnalysis, !!job.kitchenPhoto);
 
+  // Calculate concept-specific cost estimate
+  const baseCost = calculateEstimatedCost(job.roomType, job.style, job.budget);
+  const adjustedTotal = Math.round(baseCost.total * concept.costMultiplier);
+  const labor = Math.round(adjustedTotal * 0.4);
+  const materials = Math.round(adjustedTotal * 0.6);
+  
+  // Adjust breakdown proportionally
+  const breakdown: Record<string, number> = {};
+  for (const [key, value] of Object.entries(baseCost.breakdown)) {
+    breakdown[key] = Math.round((value as number) * concept.costMultiplier);
+  }
+
   return {
     imageUrl: base64Image,
     conceptName: concept.name,
     narrative,
+    costBreakdown: {
+      total: adjustedTotal,
+      labor,
+      materials,
+      breakdown,
+    },
   };
 }
 
 function createNarrative(
-  concept: { name: string; emphasis: string },
+  concept: { name: string; emphasis: string; costMultiplier: number },
   job: DesignJob,
   kitchenAnalysis: any,
   inspirationAnalysis: any,
