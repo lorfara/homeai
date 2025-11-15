@@ -490,38 +490,6 @@ export default function Chat() {
                   </div>
                 )}
 
-                {message.costBreakdown && (
-                  <Card className="p-4">
-                    <h3 className="font-semibold mb-3">Cost Breakdown</h3>
-                    <div className="space-y-2">
-                      <div className="flex justify-between text-lg font-bold border-b pb-2">
-                        <span>Total Estimated Cost</span>
-                        <span data-testid="text-chat-estimated-cost">
-                          €{message.costBreakdown.total?.toLocaleString() || "0"}
-                        </span>
-                      </div>
-                      <div className="flex justify-between text-sm text-muted-foreground">
-                        <span>Labor</span>
-                        <span>€{message.costBreakdown.labor?.toLocaleString() || "0"}</span>
-                      </div>
-                      <div className="flex justify-between text-sm text-muted-foreground">
-                        <span>Materials</span>
-                        <span>€{message.costBreakdown.materials?.toLocaleString() || "0"}</span>
-                      </div>
-                      {message.costBreakdown.breakdown && (
-                        <div className="mt-4 pt-3 border-t">
-                          <p className="text-sm font-medium mb-2">Detailed Breakdown</p>
-                          {Object.entries(message.costBreakdown.breakdown).map(([item, cost]) => (
-                            <div key={item} className="flex justify-between text-sm">
-                              <span className="capitalize">{item}</span>
-                              <span>€{(cost as number)?.toLocaleString() || "0"}</span>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  </Card>
-                )}
 
                 {/* Image Upload UI (inline) */}
                 {message.showImageUpload && (

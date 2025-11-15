@@ -4,7 +4,25 @@
 
 An AI-powered home renovation platform designed for the Dutch market that helps homeowners plan renovations, visualize designs, estimate costs, and connect with verified contractors. The platform combines AI-generated design mockups with detailed cost breakdowns and contractor matching to provide a comprehensive renovation planning experience.
 
-## Recent Changes (November 13, 2025)
+## Recent Changes (November 15, 2025)
+
+### Side-by-Side Design Comparison with Individual Cost Estimates (Latest)
+- **Grid Layout**: Designs now displayed side-by-side in a responsive 3-column grid (stacks on mobile)
+- **Individual Cost Estimates**: Each design variant has unique cost breakdowns:
+  - Classic Elegance: 1.15x multiplier (€42,550 for €37k base) - premium materials
+  - Modern Minimalism: 0.95x multiplier (€35,150 for €37k base) - efficient simplicity
+  - Warm Contemporary: 1.05x multiplier (€38,850 for €37k base) - natural materials
+- **Inline Cost Display**: Each design card shows total, labor, materials, and expandable detailed breakdown
+- **Better Comparison**: Users can easily compare design concepts and their associated costs at a glance
+- **Removed Aggregate Cost**: Old single cost breakdown removed to avoid confusion with per-design costs
+
+### Image Editing Feature (November 15, 2025)
+- **Transform Existing Space**: Designs now applied directly to user's uploaded kitchen photo using `openai.images.edit` API
+- **Realistic Visualizations**: Shows actual space transformed with each design concept
+- **Fallback Generation**: When no photo uploaded, generates designs from scratch using `openai.images.generate`
+- **Enhanced Prompts**: Incorporates vision analysis results and concept-specific styling
+
+## Previous Changes (November 13, 2025)
 
 ### Message-Level State Architecture (Latest)
 - **Inline Chat UI**: All interactive elements (image upload, confirmation) now appear inline within assistant messages instead of separate footer sections

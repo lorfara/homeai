@@ -1,5 +1,5 @@
 import { analyzeKitchenPhoto, analyzeInspirationImages } from "./visionAnalysis";
-import { calculateEstimatedCost } from "./utils/costEstimator";
+import { calculateEstimatedCost, CostEstimate } from "./utils/costEstimator";
 import { jobManager, DesignJob } from "./jobs";
 import OpenAI, { toFile } from "openai";
 import { Buffer } from "node:buffer";
@@ -46,20 +46,20 @@ export async function generateThreeDesigns(jobId: string): Promise<void> {
       }
     }
 
+    // Calculate base cost estimate once for all design variants
+    const baseCostEstimate = calculateEstimatedCost(job.roomType, job.style, job.budget);
+
     // Update status to generating
     jobManager.updateJob(jobId, { status: 'generating' });
 
-    // Phase 2: Generate 3 design variants
+    // Phase 2: Generate 3 design variants with shared base cost
     const designPromises = [
-      generateSingleDesign(job, kitchenAnalysis, inspirationAnalysis, 1),
-      generateSingleDesign(job, kitchenAnalysis, inspirationAnalysis, 2),
-      generateSingleDesign(job, kitchenAnalysis, inspirationAnalysis, 3),
+      generateSingleDesign(job, kitchenAnalysis, inspirationAnalysis, 1, baseCostEstimate),
+      generateSingleDesign(job, kitchenAnalysis, inspirationAnalysis, 2, baseCostEstimate),
+      generateSingleDesign(job, kitchenAnalysis, inspirationAnalysis, 3, baseCostEstimate),
     ];
 
     const designs = await Promise.all(designPromises);
-
-    // Calculate cost breakdown
-    const costEstimate = calculateEstimatedCost(job.roomType, job.style, job.budget);
 
     // Update job with results
     jobManager.updateJob(jobId, {
@@ -68,10 +68,10 @@ export async function generateThreeDesigns(jobId: string): Promise<void> {
       results: {
         designs,
         costBreakdown: {
-          total: costEstimate.total,
-          labor: costEstimate.baseLabor,
-          materials: costEstimate.materials,
-          breakdown: costEstimate.breakdown,
+          total: baseCostEstimate.total,
+          labor: baseCostEstimate.baseLabor,
+          materials: baseCostEstimate.materials,
+          breakdown: baseCostEstimate.breakdown,
         },
       },
     });
@@ -91,7 +91,8 @@ async function generateSingleDesign(
   job: DesignJob,
   kitchenAnalysis: any,
   inspirationAnalysis: any,
-  variantNumber: number
+  variantNumber: number,
+  baseCostEstimate: CostEstimate
 ): Promise<{ 
   imageUrl: string; 
   conceptName: string; 
@@ -184,15 +185,14 @@ async function generateSingleDesign(
   // Create narrative description
   const narrative = createNarrative(concept, job, kitchenAnalysis, inspirationAnalysis, !!job.kitchenPhoto);
 
-  // Calculate concept-specific cost estimate
-  const baseCost = calculateEstimatedCost(job.roomType, job.style, job.budget);
-  const adjustedTotal = Math.round(baseCost.total * concept.costMultiplier);
+  // Calculate concept-specific cost estimate from shared base
+  const adjustedTotal = Math.round(baseCostEstimate.total * concept.costMultiplier);
   const labor = Math.round(adjustedTotal * 0.4);
   const materials = Math.round(adjustedTotal * 0.6);
   
-  // Adjust breakdown proportionally
+  // Adjust breakdown proportionally from shared base
   const breakdown: Record<string, number> = {};
-  for (const [key, value] of Object.entries(baseCost.breakdown)) {
+  for (const [key, value] of Object.entries(baseCostEstimate.breakdown)) {
     breakdown[key] = Math.round((value as number) * concept.costMultiplier);
   }
 
