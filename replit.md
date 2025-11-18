@@ -42,6 +42,7 @@ The platform features a conversational chat interface (ChatGPT-style) where inte
 
 ### Feature Specifications
 - **Side-by-Side Design Comparison**: Each design variant includes individual cost breakdowns.
+- **Budget Alignment Notification**: After design generation, displays a helpful notification comparing the user's budget to market prices. Shows one of three messages based on budget scenario: (1) budget below market prices with percentage difference and adjustment suggestions, (2) budget aligns well with market prices, or (3) budget provides flexibility with room for upgrades. Only renders when all designs have valid cost data to ensure accurate guidance.
 - **Image Editing**: Designs are applied directly to user-uploaded kitchen photos for realistic visualization using `openai.images.edit`. Fallback generation uses `openai.images.generate`.
 - **Message-Level State Architecture**: Interactive elements and images (`kitchenPhoto`, `inspirationImages`) are isolated within individual messages for improved maintainability and to prevent coupling.
 - **Image Upload Flow**: Users can upload a kitchen photo and up to 3 inspiration images, with an option to skip.
