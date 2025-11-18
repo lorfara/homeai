@@ -111,6 +111,7 @@ export default function Chat() {
           budget: details.budget,
         } : undefined,
       };
+      
       setMessages((prev) => [...prev, assistantMessage]);
     },
     onError: (error: any) => {

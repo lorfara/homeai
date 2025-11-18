@@ -50,7 +50,7 @@ DO NOT mention that generation will take 45-60 seconds unless the user has alrea
     max_tokens: 200,
   });
 
-  const assistantMessage = response.choices[0]?.message?.content || "I'm sorry, I didn't understand that. Could you please rephrase?";
+  let assistantMessage = response.choices[0]?.message?.content || "I'm sorry, I didn't understand that. Could you please rephrase?";
 
   // Extract renovation details from the conversation
   const renovationDetails = extractRenovationDetails([
@@ -62,6 +62,11 @@ DO NOT mention that generation will take 45-60 seconds unless the user has alrea
   // Determine if we should ask for confirmation
   // Show confirmation whenever we have complete info AND user isn't already confirming
   const shouldAskForConfirmation = renovationDetails.isComplete && !isRespondingToConfirmation;
+  
+  // If we just completed collecting all info, prompt for image upload
+  if (shouldAskForConfirmation) {
+    assistantMessage += "\n\nGreat! Now you can optionally upload photos to help me create more personalized designs. Would you like to add photos of your current space or design inspiration images?";
+  }
   
   // Check if user is confirming generation
   const userIsDeclining = /\b(no|not|nope|wait|later|don't|cancel)\b/i.test(userMessage);

@@ -45,15 +45,19 @@ export function extractRenovationDetails(messages: Message[]): RenovationDetails
   }
 
   // Extract budget (most recent mention from USER messages only)
-  // Matches formats like: €15000, 15000, 15.000, 15 000, €15.000
+  // Requires explicit currency OR budget keyword context to avoid matching years, addresses, etc.
   for (const message of reversedMessages) {
     // Only extract budget from user messages to avoid picking up assistant's example ranges
     if (message.role !== "user") continue;
     
     const content = message.content.toLowerCase();
-    const budgetMatch = content.match(/€?\s*(\d{1,3}(?:[,.\s]\d{3})*(?:[,.\s]\d{2})?)/);
+    // Match numbers with explicit indicators:
+    // - Currency: €25000, 25000 euros, 25000€
+    // - Budget keywords: "budget is 25000", "my budget: 25000", "cost is 25000", "spend 25000"
+    const budgetMatch = content.match(/(?:€\s*(\d{1,}(?:[,.\s]\d{3})*(?:[,.\s]\d{2})?)|(\d{1,}(?:[,.\s]\d{3})*(?:[,.\s]\d{2})?)\s*(?:euros?|€)|(?:budget|cost|spend)[\s:]+(?:is|of)?\s*(\d{1,}(?:[,.\s]\d{3})*(?:[,.\s]\d{2})?)|(\d{1,}(?:[,.\s]\d{3})*(?:[,.\s]\d{2})?)\s+(?:budget|cost))/);
     if (budgetMatch) {
-      const budgetStr = budgetMatch[1].replace(/[,.\s]/g, "");
+      // Extract the matched number from whichever group matched
+      const budgetStr = (budgetMatch[1] || budgetMatch[2] || budgetMatch[3] || budgetMatch[4]).replace(/[,.\s]/g, "");
       const budget = parseInt(budgetStr);
       if (budget >= 1000 && budget <= 100000) {
         details.budget = budget;
