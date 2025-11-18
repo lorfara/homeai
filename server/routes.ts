@@ -40,6 +40,10 @@ const designRequestSchema = z.object({
   inspirationImages: z.array(z.string()).optional().default([]),
 });
 
+const regenerateDesignSchema = z.object({
+  adjustments: z.string().min(1, "Adjustments description is required"),
+});
+
 export async function registerRoutes(app: Express): Promise<Server> {
   
   // Increase payload limit to handle large base64 images (up to 25MB)
@@ -290,6 +294,67 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.status(500).json({
         success: false,
         error: error.message || "Failed to fetch design request",
+      });
+    }
+  });
+
+  app.post("/api/design-requests/:jobId/designs/:designId/regenerate", async (req, res) => {
+    try {
+      const { jobId, designId } = req.params;
+      const validatedData = regenerateDesignSchema.parse(req.body);
+      const { adjustments } = validatedData;
+
+      const job = jobManager.getJob(jobId);
+      if (!job) {
+        return res.status(404).json({
+          success: false,
+          error: "Job not found",
+        });
+      }
+
+      if (!job.results?.designs) {
+        return res.status(400).json({
+          success: false,
+          error: "Original designs not found. Please generate designs first.",
+        });
+      }
+
+      const design = job.results.designs.find(d => d.designId === designId);
+      if (!design) {
+        return res.status(404).json({
+          success: false,
+          error: "Design variant not found",
+        });
+      }
+
+      // Import the regeneration function dynamically to avoid circular dependency
+      const { regenerateDesignVariant } = await import("./designGenerator");
+
+      // Start async regeneration
+      regenerateDesignVariant(jobId, designId, adjustments).catch((error) => {
+        console.error(`Regeneration for job ${jobId}, design ${designId} failed:`, error);
+      });
+
+      res.json({
+        success: true,
+        message: "Design regeneration started",
+        jobId,
+        designId,
+      });
+    } catch (error: any) {
+      console.error("Regenerate design error:", error);
+
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({
+          success: false,
+          error: "Validation error",
+          details: error.errors,
+        });
+      }
+
+      res.status(500).json({
+        success: false,
+        error: error.message || "Failed to regenerate design",
       });
     }
   });

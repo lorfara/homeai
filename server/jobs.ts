@@ -1,5 +1,24 @@
 import { randomUUID } from "crypto";
 
+export interface DesignVariant {
+  designId: string;
+  imageUrl: string;
+  conceptName: string;
+  narrative: string;
+  conceptPrompt: string;
+  version: number;
+  costBreakdown: {
+    total: number;
+    labor: number;
+    materials: number;
+    breakdown: Record<string, number>;
+  };
+  modificationHistory?: Array<{
+    adjustments: string;
+    timestamp: Date;
+  }>;
+}
+
 export interface DesignJob {
   id: string;
   status: 'pending' | 'analyzing' | 'generating' | 'completed' | 'failed';
@@ -9,17 +28,7 @@ export interface DesignJob {
   kitchenPhoto?: string;
   inspirationImages: string[];
   results?: {
-    designs: Array<{
-      imageUrl: string;
-      conceptName: string;
-      narrative: string;
-      costBreakdown: {
-        total: number;
-        labor: number;
-        materials: number;
-        breakdown: Record<string, number>;
-      };
-    }>;
+    designs: DesignVariant[];
     costBreakdown: {
       total: number;
       labor: number;

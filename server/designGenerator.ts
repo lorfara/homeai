@@ -1,8 +1,9 @@
 import { analyzeKitchenPhoto, analyzeInspirationImages } from "./visionAnalysis";
 import { calculateEstimatedCost, CostEstimate } from "./utils/costEstimator";
-import { jobManager, DesignJob } from "./jobs";
+import { jobManager, DesignJob, DesignVariant } from "./jobs";
 import OpenAI, { toFile } from "openai";
 import { Buffer } from "node:buffer";
+import { randomUUID } from "crypto";
 
 const openai = new OpenAI({
   baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
@@ -94,17 +95,7 @@ async function generateSingleDesign(
   inspirationAnalysis: any,
   variantNumber: number,
   baseCostEstimate: CostEstimate
-): Promise<{ 
-  imageUrl: string; 
-  conceptName: string; 
-  narrative: string;
-  costBreakdown: {
-    total: number;
-    labor: number;
-    materials: number;
-    breakdown: Record<string, number>;
-  };
-}> {
+): Promise<DesignVariant> {
   // Create variant-specific prompts with cost multipliers
   const concepts = [
     {
@@ -198,9 +189,12 @@ async function generateSingleDesign(
   }
 
   return {
+    designId: randomUUID(),
     imageUrl: base64Image,
     conceptName: concept.name,
     narrative,
+    conceptPrompt: prompt,
+    version: 1,
     costBreakdown: {
       total: adjustedTotal,
       labor,
@@ -208,6 +202,110 @@ async function generateSingleDesign(
       breakdown,
     },
   };
+}
+
+export async function regenerateDesignVariant(
+  jobId: string,
+  designId: string,
+  adjustments: string
+): Promise<void> {
+  const job = jobManager.getJob(jobId);
+  if (!job || !job.results?.designs) {
+    throw new Error("Job or designs not found");
+  }
+
+  const designIndex = job.results.designs.findIndex(d => d.designId === designId);
+  if (designIndex === -1) {
+    throw new Error("Design variant not found");
+  }
+
+  const originalDesign = job.results.designs[designIndex];
+
+  try {
+    console.log(`Regenerating design ${designId} for job ${jobId} with adjustments: ${adjustments}`);
+
+    // Build the modified prompt by combining original concept with adjustments
+    const modifiedPrompt = `${originalDesign.conceptPrompt} Additionally, ${adjustments}`;
+
+    console.log(`Modified prompt:`, modifiedPrompt.substring(0, 100) + "...");
+
+    let response;
+
+    // Use the original kitchen photo if available, or use the generated design image
+    if (job.kitchenPhoto) {
+      const base64Data = job.kitchenPhoto.replace(/^data:image\/\w+;base64,/, '');
+      const imageBuffer = Buffer.from(base64Data, 'base64');
+      const file = await toFile(imageBuffer, 'kitchen.png', { type: 'image/png' });
+
+      response = await openai.images.edit({
+        model: "gpt-image-1",
+        image: file,
+        prompt: modifiedPrompt,
+      });
+    } else {
+      // If no original photo, use the previous design image as the base
+      const previousImageData = originalDesign.imageUrl.replace(/^data:image\/\w+;base64,/, '');
+      const imageBuffer = Buffer.from(previousImageData, 'base64');
+      const file = await toFile(imageBuffer, 'design.png', { type: 'image/png' });
+
+      response = await openai.images.edit({
+        model: "gpt-image-1",
+        image: file,
+        prompt: modifiedPrompt,
+      });
+    }
+
+    if (!response.data || !response.data[0]?.b64_json) {
+      throw new Error("Failed to regenerate design image");
+    }
+
+    const base64 = response.data[0].b64_json;
+    const imageBuffer = Buffer.from(base64, "base64");
+    const base64Image = `data:image/png;base64,${imageBuffer.toString("base64")}`;
+
+    // Recalculate cost - apply a small modifier based on adjustments
+    // (In practice, you might want more sophisticated cost analysis)
+    const costMultiplier = 1.0; // Default: no change
+    const adjustedTotal = Math.round(originalDesign.costBreakdown.total * costMultiplier);
+    const labor = Math.round(adjustedTotal * 0.4);
+    const materials = Math.round(adjustedTotal * 0.6);
+
+    const breakdown: Record<string, number> = {};
+    for (const [key, value] of Object.entries(originalDesign.costBreakdown.breakdown)) {
+      breakdown[key] = Math.round((value as number) * costMultiplier);
+    }
+
+    // Update modification history
+    const modificationHistory = originalDesign.modificationHistory || [];
+    modificationHistory.push({
+      adjustments,
+      timestamp: new Date(),
+    });
+
+    // Create updated design variant with incremented version
+    const updatedDesign: DesignVariant = {
+      ...originalDesign,
+      imageUrl: base64Image,
+      conceptPrompt: modifiedPrompt,
+      version: originalDesign.version + 1,
+      costBreakdown: {
+        total: adjustedTotal,
+        labor,
+        materials,
+        breakdown,
+      },
+      modificationHistory,
+    };
+
+    // Update the design in the job results
+    job.results.designs[designIndex] = updatedDesign;
+    jobManager.updateJob(jobId, { results: job.results });
+
+    console.log(`Design ${designId} regenerated successfully as version ${updatedDesign.version}`);
+  } catch (error: any) {
+    console.error(`Failed to regenerate design ${designId}:`, error);
+    throw error;
+  }
 }
 
 function createNarrative(

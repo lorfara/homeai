@@ -9,15 +9,22 @@ import { useToast } from "@/hooks/use-toast";
 import { extractRenovationDetails } from "@shared/renovationExtractor";
 
 interface DesignOption {
+  designId: string;
   imageUrl: string;
   conceptName: string;
   narrative: string;
+  conceptPrompt: string;
+  version: number;
   costBreakdown?: {
     total: number;
     labor: number;
     materials: number;
     breakdown: Record<string, number>;
   };
+  modificationHistory?: Array<{
+    adjustments: string;
+    timestamp: string;
+  }>;
 }
 
 interface Message {
@@ -68,7 +75,15 @@ export default function Chat() {
   ]);
   const [input, setInput] = useState("");
   const [isGeneratingDesign, setIsGeneratingDesign] = useState(false);
+  const [selectedDesign, setSelectedDesign] = useState<{
+    jobId: string;
+    designId: string;
+    conceptName: string;
+  } | null>(null);
+  const [modificationInput, setModificationInput] = useState("");
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const pollIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  const pollTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const { toast } = useToast();
 
   const scrollToBottom = () => {
@@ -124,6 +139,92 @@ export default function Chat() {
       });
     },
   });
+
+  const regenerateMutation = useMutation({
+    mutationFn: async ({ jobId, designId, adjustments, currentVersion }: { jobId: string; designId: string; adjustments: string; currentVersion: number }) => {
+      const response = await apiRequest("POST", `/api/design-requests/${jobId}/designs/${designId}/regenerate`, {
+        adjustments,
+      });
+      return await response.json();
+    },
+    onSuccess: (data, { jobId, designId, currentVersion }) => {
+      toast({
+        title: "Design modification started",
+        description: "Your design is being regenerated with your requested changes...",
+      });
+
+      // Clear any existing polling
+      if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
+      if (pollTimeoutRef.current) clearTimeout(pollTimeoutRef.current);
+
+      // Poll for the updated design
+      pollIntervalRef.current = setInterval(async () => {
+        try {
+          const response = await fetch(`/api/design-requests/${jobId}`);
+          const jobData = await response.json();
+
+          if (jobData.success && jobData.job.results) {
+            // Find ALL designs with matching designId and get the latest version
+            const matchingDesigns = jobData.job.results.designs.filter((d: DesignOption) => d.designId === designId);
+            const updatedDesign = matchingDesigns.length > 0
+              ? matchingDesigns.reduce((latest: DesignOption, current: DesignOption) => 
+                  current.version > latest.version ? current : latest
+                )
+              : null;
+
+            // Check if version has incremented from the baseline
+            if (updatedDesign && updatedDesign.version > currentVersion) {
+              if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
+              if (pollTimeoutRef.current) clearTimeout(pollTimeoutRef.current);
+
+              // Add a new message with the regenerated design
+              const assistantMessage: Message = {
+                role: "assistant",
+                content: `Here's your modified ${updatedDesign.conceptName} design (Version ${updatedDesign.version}):`,
+                designs: [updatedDesign],
+                jobId,
+              };
+
+              setMessages((prev) => [...prev, assistantMessage]);
+              setModificationInput("");
+              
+              toast({
+                title: "Design updated",
+                description: `Your ${updatedDesign.conceptName} design has been regenerated successfully!`,
+              });
+            }
+          }
+        } catch (error) {
+          console.error("Error polling for updated design:", error);
+        }
+      }, 3000);
+
+      // Clear interval after 2 minutes
+      pollTimeoutRef.current = setTimeout(() => {
+        if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
+        toast({
+          title: "Timeout",
+          description: "Design regeneration is taking longer than expected. Please refresh and check again.",
+          variant: "destructive",
+        });
+      }, 120000);
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to regenerate design. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Cleanup polling on unmount
+  useEffect(() => {
+    return () => {
+      if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
+      if (pollTimeoutRef.current) clearTimeout(pollTimeoutRef.current);
+    };
+  }, []);
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>, type: 'inspiration' | 'kitchen', messageIndex: number) => {
     const file = e.target.files?.[0];
@@ -218,6 +319,32 @@ export default function Chat() {
           : msg
       )
     );
+  };
+
+  const handleSelectDesign = (jobId: string, designId: string, conceptName: string) => {
+    setSelectedDesign({ jobId, designId, conceptName });
+    setModificationInput("");
+  };
+
+  const handleSubmitModification = () => {
+    if (!selectedDesign || !modificationInput.trim() || regenerateMutation.isPending) return;
+
+    // Find the LATEST version of the selected design across all messages
+    const allMatchingDesigns = messages
+      .flatMap(m => m.designs || [])
+      .filter(d => d.designId === selectedDesign.designId);
+    
+    // Get the maximum version number (latest version)
+    const currentVersion = allMatchingDesigns.length > 0
+      ? Math.max(...allMatchingDesigns.map(d => d.version))
+      : 1;
+
+    regenerateMutation.mutate({
+      jobId: selectedDesign.jobId,
+      designId: selectedDesign.designId,
+      adjustments: modificationInput.trim(),
+      currentVersion,
+    });
   };
 
   const handleGenerateDesign = async () => {
@@ -440,57 +567,80 @@ export default function Chat() {
                 {message.designs && message.designs.length > 0 && (
                   <>
                     <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-                      {message.designs.map((design, designIndex) => (
-                        <Card key={designIndex} className="overflow-hidden flex flex-col" data-testid={`design-option-${designIndex}`}>
-                          <div className="p-3 bg-muted/50 border-b">
-                            <h3 className="font-semibold text-base">{design.conceptName}</h3>
-                          </div>
-                          <div className="p-3 flex-1 flex flex-col">
-                            <img
-                              src={design.imageUrl}
-                              alt={design.conceptName}
-                              className="w-full rounded-lg mb-3"
-                              data-testid={`img-design-${designIndex}`}
-                            />
-                            <p className="text-xs text-muted-foreground leading-relaxed mb-3">
-                              {design.narrative}
-                            </p>
-                            {design.costBreakdown && (
-                              <div className="mt-auto pt-3 border-t space-y-2">
-                                <div className="flex justify-between text-sm font-bold">
-                                  <span>Total</span>
-                                  <span data-testid={`text-cost-${designIndex}`}>
-                                    €{design.costBreakdown.total?.toLocaleString() || "0"}
-                                  </span>
+                      {message.designs.map((design, designIndex) => {
+                        const isSelected = selectedDesign?.designId === design.designId;
+                        return (
+                          <Card 
+                            key={designIndex} 
+                            className={`overflow-hidden flex flex-col ${isSelected ? 'ring-2 ring-primary' : ''}`} 
+                            data-testid={`design-option-${designIndex}`}
+                          >
+                            <div className="p-3 bg-muted/50 border-b flex items-center justify-between gap-2">
+                              <h3 className="font-semibold text-base">{design.conceptName}</h3>
+                              {design.version && design.version > 1 && (
+                                <span className="text-xs bg-primary/20 text-primary px-2 py-0.5 rounded" data-testid={`badge-version-${designIndex}`}>
+                                  Version {design.version}
+                                </span>
+                              )}
+                            </div>
+                            <div className="p-3 flex-1 flex flex-col">
+                              <img
+                                src={design.imageUrl}
+                                alt={design.conceptName}
+                                className="w-full rounded-lg mb-3"
+                                data-testid={`img-design-${designIndex}`}
+                              />
+                              <p className="text-xs text-muted-foreground leading-relaxed mb-3">
+                                {design.narrative}
+                              </p>
+                              {design.costBreakdown && (
+                                <div className="mt-auto pt-3 border-t space-y-2">
+                                  <div className="flex justify-between text-sm font-bold">
+                                    <span>Total</span>
+                                    <span data-testid={`text-cost-${designIndex}`}>
+                                      €{design.costBreakdown.total?.toLocaleString() || "0"}
+                                    </span>
+                                  </div>
+                                  <div className="flex justify-between text-xs text-muted-foreground">
+                                    <span>Labor</span>
+                                    <span>€{design.costBreakdown.labor?.toLocaleString() || "0"}</span>
+                                  </div>
+                                  <div className="flex justify-between text-xs text-muted-foreground">
+                                    <span>Materials</span>
+                                    <span>€{design.costBreakdown.materials?.toLocaleString() || "0"}</span>
+                                  </div>
+                                  {design.costBreakdown.breakdown && (
+                                    <details className="text-xs">
+                                      <summary className="cursor-pointer font-medium text-muted-foreground hover-elevate p-1 rounded">
+                                        View Details
+                                      </summary>
+                                      <div className="mt-2 space-y-1 pl-2">
+                                        {Object.entries(design.costBreakdown.breakdown).map(([item, cost]) => (
+                                          <div key={item} className="flex justify-between">
+                                            <span className="capitalize">{item}</span>
+                                            <span>€{(cost as number)?.toLocaleString() || "0"}</span>
+                                          </div>
+                                        ))}
+                                      </div>
+                                    </details>
+                                  )}
                                 </div>
-                                <div className="flex justify-between text-xs text-muted-foreground">
-                                  <span>Labor</span>
-                                  <span>€{design.costBreakdown.labor?.toLocaleString() || "0"}</span>
-                                </div>
-                                <div className="flex justify-between text-xs text-muted-foreground">
-                                  <span>Materials</span>
-                                  <span>€{design.costBreakdown.materials?.toLocaleString() || "0"}</span>
-                                </div>
-                                {design.costBreakdown.breakdown && (
-                                  <details className="text-xs">
-                                    <summary className="cursor-pointer font-medium text-muted-foreground hover-elevate p-1 rounded">
-                                      View Details
-                                    </summary>
-                                    <div className="mt-2 space-y-1 pl-2">
-                                      {Object.entries(design.costBreakdown.breakdown).map(([item, cost]) => (
-                                        <div key={item} className="flex justify-between">
-                                          <span className="capitalize">{item}</span>
-                                          <span>€{(cost as number)?.toLocaleString() || "0"}</span>
-                                        </div>
-                                      ))}
-                                    </div>
-                                  </details>
-                                )}
-                              </div>
-                            )}
-                          </div>
-                        </Card>
-                      ))}
+                              )}
+                              {message.jobId && (
+                                <Button
+                                  size="sm"
+                                  variant={isSelected ? "default" : "outline"}
+                                  className="mt-3 w-full"
+                                  onClick={() => handleSelectDesign(message.jobId!, design.designId, design.conceptName)}
+                                  data-testid={`button-select-design-${designIndex}`}
+                                >
+                                  {isSelected ? "Selected" : "Select this design"}
+                                </Button>
+                              )}
+                            </div>
+                          </Card>
+                        );
+                      })}
                     </div>
                     
                     {/* Budget Alignment Notification */}
@@ -541,6 +691,59 @@ export default function Chat() {
                         </Card>
                       );
                     })()}
+
+                    {/* Design Modification Form */}
+                    {selectedDesign && message.jobId && message.designs.some(d => d.designId === selectedDesign.designId) && (
+                      <Card className="p-4" data-testid="modification-form">
+                        <div className="space-y-3">
+                          <div>
+                            <h4 className="font-semibold text-sm mb-1">Modify {selectedDesign.conceptName}</h4>
+                            <p className="text-xs text-muted-foreground">
+                              Describe any changes you'd like to make to this design.
+                            </p>
+                          </div>
+                          <div className="space-y-2">
+                            <Input
+                              placeholder="E.g., make the backsplash whiter, add more storage..."
+                              value={modificationInput}
+                              onChange={(e) => setModificationInput(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' && !e.shiftKey) {
+                                  e.preventDefault();
+                                  handleSubmitModification();
+                                }
+                              }}
+                              data-testid="input-modification"
+                            />
+                            <div className="flex gap-2">
+                              <Button
+                                size="sm"
+                                onClick={handleSubmitModification}
+                                disabled={!modificationInput.trim() || regenerateMutation.isPending}
+                                data-testid="button-submit-modification"
+                              >
+                                {regenerateMutation.isPending ? (
+                                  <>
+                                    <Loader2 className="w-3 h-3 mr-2 animate-spin" />
+                                    Generating...
+                                  </>
+                                ) : (
+                                  "Generate Modified Design"
+                                )}
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => setSelectedDesign(null)}
+                                data-testid="button-cancel-modification"
+                              >
+                                Cancel
+                              </Button>
+                            </div>
+                          </div>
+                        </div>
+                      </Card>
+                    )}
                   </>
                 )}
 
