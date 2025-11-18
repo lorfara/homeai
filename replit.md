@@ -6,6 +6,9 @@ An AI-powered home renovation platform for the Dutch market that assists homeown
 ## User Preferences
 Preferred communication style: Simple, everyday language
 
+## Recent Changes
+- **November 18, 2025**: Implemented iterative design refinement feature allowing users to select and modify individual design variants with natural language requests, supporting progressive refinement through version tracking (v1→v2→v3→...). Added polling logic with baseline version tracking to correctly detect version increments across multiple modifications. Frontend displays version badges and highlights selected designs with ring borders.
+
 ## System Architecture
 
 ### UI/UX Decisions
@@ -18,12 +21,13 @@ The platform features a conversational chat interface (ChatGPT-style) where inte
 - **API Endpoints**:
     - `POST /api/design-requests`: Primary endpoint for asynchronous 3-design generation, returning a `jobId`.
     - `GET /api/design-requests/:jobId`: Polls the status of design generation jobs.
+    - `POST /api/design-requests/:jobId/designs/:designId/regenerate`: Regenerates a single design variant with user-requested modifications. Validates adjustments, increments version, and updates modification history.
     - `POST /api/chat`: Conversational AI endpoint for natural language interaction.
     - `POST /api/generate-design`: Direct design generation (legacy).
     - `POST /api/estimate-cost`: Returns cost estimates without image generation.
     - `GET /api/contractors`: Lists contractors with filtering options.
-- **Middleware**: `express.json()` and `express.urlencoded()` with a 25MB payload limit for image uploads.
-- **Data Storage**: In-memory storage using Map data structures (`MemStorage` class) for users, projects, and contractors.
+- **Middleware**: `express.json()` and `express.urlencoded()` with a 50MB payload limit for image uploads.
+- **Data Storage**: In-memory storage using Map data structures (`MemStorage` class) for users, projects, and contractors. Design jobs include structured `DesignVariant` objects with `designId`, `conceptPrompt`, `version`, and `modificationHistory`.
 
 #### AI Conversation System
 - **Chat Assistant**: GPT-4o-mini via OpenAI API for collecting renovation requirements, asking follow-up questions, and summarizing details.
@@ -33,7 +37,8 @@ The platform features a conversational chat interface (ChatGPT-style) where inte
 #### AI Design Generation
 - **Integration**: OpenAI API via Replit AI Integrations (gpt-4o-mini for vision, gpt-image-1 for design generation).
 - **Vision Analysis**: Utilizes GPT-4o-mini with vision capabilities to analyze user-uploaded kitchen photos and inspiration images, extracting layout, lighting, colors, materials, and style cues. This is used to enhance DALL-E prompts.
-- **Parallel Design Variants**: Generates three unique design concepts concurrently: Classic Elegance, Modern Minimalism, and Warm Contemporary, incorporating vision analysis results.
+- **Parallel Design Variants**: Generates three unique design concepts concurrently: Classic Elegance, Modern Minimalism, and Warm Contemporary, incorporating vision analysis results. Each variant is assigned a stable `designId` (UUID) and stores its original `conceptPrompt` for regeneration.
+- **Design Regeneration**: When users request modifications, the system combines the original `conceptPrompt` with user adjustments, regenerates the image using `images.edit` (or previous design image if no original photo), increments the version number, and recalculates costs. Updates are applied in-place, maintaining single-version storage per job.
 - **Async Job System**: Manages design generation jobs asynchronously, tracking status (pending, analyzing, generating, completed/failed) with a 2-minute timeout.
 
 #### Cost Estimation Engine
@@ -43,6 +48,7 @@ The platform features a conversational chat interface (ChatGPT-style) where inte
 ### Feature Specifications
 - **Side-by-Side Design Comparison**: Each design variant includes individual cost breakdowns.
 - **Budget Alignment Notification**: After design generation, displays a helpful notification comparing the user's budget to market prices. Shows one of three messages based on budget scenario: (1) budget below market prices with percentage difference and adjustment suggestions, (2) budget aligns well with market prices, or (3) budget provides flexibility with room for upgrades. Only renders when all designs have valid cost data to ensure accurate guidance.
+- **Iterative Design Refinement**: Users can select any of the 3 generated designs and request modifications using natural language (e.g., "make the backsplash whiter"). The system regenerates only that specific design variant, incrementing its version number (v1→v2→v3) while preserving modification history. Supports unlimited iterations for progressive refinement.
 - **Image Editing**: Designs are applied directly to user-uploaded kitchen photos for realistic visualization using `openai.images.edit`. Fallback generation uses `openai.images.generate`.
 - **Message-Level State Architecture**: Interactive elements and images (`kitchenPhoto`, `inspirationImages`) are isolated within individual messages for improved maintainability and to prevent coupling.
 - **Image Upload Flow**: Users can upload a kitchen photo and up to 3 inspiration images, with an option to skip.
