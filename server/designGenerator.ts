@@ -73,6 +73,7 @@ export async function generateThreeDesigns(jobId: string): Promise<void> {
           materials: baseCostEstimate.materials,
           breakdown: baseCostEstimate.breakdown,
         },
+        userBudget: job.budget,
       },
     });
 

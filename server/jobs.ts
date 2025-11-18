@@ -26,6 +26,7 @@ export interface DesignJob {
       materials: number;
       breakdown: Record<string, number>;
     };
+    userBudget: number;
   };
   error?: string;
   createdAt: Date;

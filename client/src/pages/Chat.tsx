@@ -31,6 +31,7 @@ interface Message {
     materials: number;
     breakdown: Record<string, number>;
   };
+  userBudget?: number;
   jobId?: string;
   jobStatus?: 'pending' | 'analyzing' | 'generating' | 'completed' | 'failed';
   showImageUpload?: boolean;
@@ -334,6 +335,7 @@ export default function Chat() {
                     content: "Here are your 3 personalized design options! Each offers a unique interpretation of your style.",
                     designs: job.results?.designs || [],
                     costBreakdown: job.results?.costBreakdown,
+                    userBudget: job.results?.userBudget,
                     jobStatus: 'completed',
                   }
                 : msg
@@ -436,59 +438,110 @@ export default function Chat() {
                 )}
 
                 {message.designs && message.designs.length > 0 && (
-                  <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-                    {message.designs.map((design, designIndex) => (
-                      <Card key={designIndex} className="overflow-hidden flex flex-col" data-testid={`design-option-${designIndex}`}>
-                        <div className="p-3 bg-muted/50 border-b">
-                          <h3 className="font-semibold text-base">{design.conceptName}</h3>
-                        </div>
-                        <div className="p-3 flex-1 flex flex-col">
-                          <img
-                            src={design.imageUrl}
-                            alt={design.conceptName}
-                            className="w-full rounded-lg mb-3"
-                            data-testid={`img-design-${designIndex}`}
-                          />
-                          <p className="text-xs text-muted-foreground leading-relaxed mb-3">
-                            {design.narrative}
-                          </p>
-                          {design.costBreakdown && (
-                            <div className="mt-auto pt-3 border-t space-y-2">
-                              <div className="flex justify-between text-sm font-bold">
-                                <span>Total</span>
-                                <span data-testid={`text-cost-${designIndex}`}>
-                                  €{design.costBreakdown.total?.toLocaleString() || "0"}
-                                </span>
+                  <>
+                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                      {message.designs.map((design, designIndex) => (
+                        <Card key={designIndex} className="overflow-hidden flex flex-col" data-testid={`design-option-${designIndex}`}>
+                          <div className="p-3 bg-muted/50 border-b">
+                            <h3 className="font-semibold text-base">{design.conceptName}</h3>
+                          </div>
+                          <div className="p-3 flex-1 flex flex-col">
+                            <img
+                              src={design.imageUrl}
+                              alt={design.conceptName}
+                              className="w-full rounded-lg mb-3"
+                              data-testid={`img-design-${designIndex}`}
+                            />
+                            <p className="text-xs text-muted-foreground leading-relaxed mb-3">
+                              {design.narrative}
+                            </p>
+                            {design.costBreakdown && (
+                              <div className="mt-auto pt-3 border-t space-y-2">
+                                <div className="flex justify-between text-sm font-bold">
+                                  <span>Total</span>
+                                  <span data-testid={`text-cost-${designIndex}`}>
+                                    €{design.costBreakdown.total?.toLocaleString() || "0"}
+                                  </span>
+                                </div>
+                                <div className="flex justify-between text-xs text-muted-foreground">
+                                  <span>Labor</span>
+                                  <span>€{design.costBreakdown.labor?.toLocaleString() || "0"}</span>
+                                </div>
+                                <div className="flex justify-between text-xs text-muted-foreground">
+                                  <span>Materials</span>
+                                  <span>€{design.costBreakdown.materials?.toLocaleString() || "0"}</span>
+                                </div>
+                                {design.costBreakdown.breakdown && (
+                                  <details className="text-xs">
+                                    <summary className="cursor-pointer font-medium text-muted-foreground hover-elevate p-1 rounded">
+                                      View Details
+                                    </summary>
+                                    <div className="mt-2 space-y-1 pl-2">
+                                      {Object.entries(design.costBreakdown.breakdown).map(([item, cost]) => (
+                                        <div key={item} className="flex justify-between">
+                                          <span className="capitalize">{item}</span>
+                                          <span>€{(cost as number)?.toLocaleString() || "0"}</span>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  </details>
+                                )}
                               </div>
-                              <div className="flex justify-between text-xs text-muted-foreground">
-                                <span>Labor</span>
-                                <span>€{design.costBreakdown.labor?.toLocaleString() || "0"}</span>
-                              </div>
-                              <div className="flex justify-between text-xs text-muted-foreground">
-                                <span>Materials</span>
-                                <span>€{design.costBreakdown.materials?.toLocaleString() || "0"}</span>
-                              </div>
-                              {design.costBreakdown.breakdown && (
-                                <details className="text-xs">
-                                  <summary className="cursor-pointer font-medium text-muted-foreground hover-elevate p-1 rounded">
-                                    View Details
-                                  </summary>
-                                  <div className="mt-2 space-y-1 pl-2">
-                                    {Object.entries(design.costBreakdown.breakdown).map(([item, cost]) => (
-                                      <div key={item} className="flex justify-between">
-                                        <span className="capitalize">{item}</span>
-                                        <span>€{(cost as number)?.toLocaleString() || "0"}</span>
-                                      </div>
-                                    ))}
-                                  </div>
-                                </details>
+                            )}
+                          </div>
+                        </Card>
+                      ))}
+                    </div>
+                    
+                    {/* Budget Alignment Notification */}
+                    {message.userBudget && (() => {
+                      // Only show notification if ALL designs have valid cost data
+                      const designsWithCosts = message.designs.filter(d => d.costBreakdown?.total && d.costBreakdown.total > 0);
+                      if (designsWithCosts.length !== message.designs.length) {
+                        return null; // Don't show notification if any design is missing cost data
+                      }
+
+                      const lowestCost = Math.min(...designsWithCosts.map(d => d.costBreakdown!.total));
+                      const highestCost = Math.max(...designsWithCosts.map(d => d.costBreakdown!.total));
+                      const budgetBelowLowest = message.userBudget < lowestCost;
+                      const budgetAboveHighest = message.userBudget > highestCost;
+                      const budgetInRange = !budgetBelowLowest && !budgetAboveHighest;
+                      const percentageDiff = budgetBelowLowest 
+                        ? Math.round(((lowestCost - message.userBudget) / message.userBudget) * 100)
+                        : 0;
+
+                      return (
+                        <Card className="p-4 bg-muted/30" data-testid="budget-notification">
+                          <div className="space-y-2">
+                            <h4 className="font-semibold text-sm">About Your Budget</h4>
+                            <p className="text-sm text-muted-foreground leading-relaxed">
+                              {budgetBelowLowest && (
+                                <>
+                                  Your budget of <strong>€{message.userBudget.toLocaleString()}</strong> is below current market prices for this type of renovation. 
+                                  These designs reflect typical costs, which are about {percentageDiff}% higher than your budget. 
+                                  You might consider adjusting your budget or scaling back the renovation scope to match available funds.
+                                </>
                               )}
-                            </div>
-                          )}
-                        </div>
-                      </Card>
-                    ))}
-                  </div>
+                              {budgetInRange && (
+                                <>
+                                  Your budget of <strong>€{message.userBudget.toLocaleString()}</strong> aligns well with current market prices! 
+                                  The "Modern Minimalism" design offers the most cost-effective option, while other designs provide premium finishes 
+                                  that may require a modest budget increase.
+                                </>
+                              )}
+                              {budgetAboveHighest && (
+                                <>
+                                  Great news! Your budget of <strong>€{message.userBudget.toLocaleString()}</strong> gives you flexibility. 
+                                  All these designs fit comfortably within your budget, leaving room for upgrades, premium materials, 
+                                  or unexpected costs that often arise during renovations.
+                                </>
+                              )}
+                            </p>
+                          </div>
+                        </Card>
+                      );
+                    })()}
+                  </>
                 )}
 
 
