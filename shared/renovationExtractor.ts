@@ -44,9 +44,12 @@ export function extractRenovationDetails(messages: Message[]): RenovationDetails
     if (details.style) break;
   }
 
-  // Extract budget (most recent mention)
+  // Extract budget (most recent mention from USER messages only)
   // Matches formats like: €15000, 15000, 15.000, 15 000, €15.000
   for (const message of reversedMessages) {
+    // Only extract budget from user messages to avoid picking up assistant's example ranges
+    if (message.role !== "user") continue;
+    
     const content = message.content.toLowerCase();
     const budgetMatch = content.match(/€?\s*(\d{1,3}(?:[,.\s]\d{3})*(?:[,.\s]\d{2})?)/);
     if (budgetMatch) {

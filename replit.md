@@ -22,6 +22,11 @@ An AI-powered home renovation platform designed for the Dutch market that helps 
 - **Fallback Generation**: When no photo uploaded, generates designs from scratch using `openai.images.generate`
 - **Enhanced Prompts**: Incorporates vision analysis results and concept-specific styling
 
+### Conversation Flow Fix (November 18, 2025)
+- **Budget Question Fixed**: Budget extraction now only reads from user messages, not assistant messages
+- **Correct Flow**: Image upload UI now appears AFTER user answers budget question (was appearing prematurely)
+- **Prevents False Detection**: Assistant's example ranges (e.g., "€5,000 to €50,000") no longer trigger premature confirmation
+
 ## Previous Changes (November 13, 2025)
 
 ### Message-Level State Architecture (Latest)
