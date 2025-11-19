@@ -175,17 +175,72 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const { messages, ...projectData } = req.body;
 
-      // Update the project
-      const updated = await storage.updateProject(req.params.id, projectData);
-      
-      // Save/update messages if provided - use transactional replacement
-      if (messages && Array.isArray(messages)) {
-        await storage.replaceProjectMessages(req.params.id, messages);
+      // If messages are provided, validate and use atomic transaction
+      if (messages !== undefined) {
+        // Validate that messages is an array
+        if (!Array.isArray(messages)) {
+          return res.status(400).json({
+            success: false,
+            error: "Invalid payload: messages must be an array",
+          });
+        }
+        
+        // Transform and validate messages from frontend format to database format
+        const validatedMessages: InsertProjectMessage[] = messages.map(msg => {
+          // Extract metadata fields from message object
+          const { role, content, ...metadata } = msg;
+          
+          // Create message object for validation
+          const messageToValidate = {
+            projectId: req.params.id,
+            role,
+            content,
+            metadata: Object.keys(metadata).length > 0 ? metadata : undefined,
+          };
+          
+          // Validate using schema
+          const validated = insertProjectMessageSchema.parse(messageToValidate);
+          return validated;
+        });
+
+        // Use atomic transaction to update project and messages together
+        const result = await storage.updateProjectWithMessages(
+          req.params.id,
+          projectData,
+          validatedMessages
+        );
+        
+        return res.json({ 
+          success: true, 
+          project: {
+            ...result.project,
+            messages: result.messages.map((msg: any) => ({
+              role: msg.role,
+              content: msg.content,
+              ...(msg.metadata || {}),
+            })),
+          }
+        });
       }
       
+      // If no messages provided, just update the project
+      const updated = await storage.updateProject(req.params.id, projectData);
       res.json({ success: true, project: updated });
     } catch (error: any) {
       console.error("Error updating project:", error);
+      
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({
+          success: false,
+          error: "Validation error",
+          details: error.errors,
+        });
+      }
+      
+      if (error.message?.includes("Invalid message")) {
+        return res.status(400).json({ success: false, error: error.message });
+      }
+      
       res.status(500).json({ success: false, error: error.message });
     }
   });

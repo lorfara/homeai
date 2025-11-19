@@ -42,7 +42,8 @@ export interface IStorage {
   getProjectMessages(projectId: string): Promise<ProjectMessage[]>;
   createProjectMessage(message: InsertProjectMessage): Promise<ProjectMessage>;
   deleteProjectMessages(projectId: string): Promise<void>;
-  replaceProjectMessages(projectId: string, messages: any[]): Promise<void>;
+  replaceProjectMessages(projectId: string, messages: InsertProjectMessage[]): Promise<void>;
+  updateProjectWithMessages(projectId: string, projectData: Partial<InsertProject>, messages: InsertProjectMessage[]): Promise<{ project: Project; messages: ProjectMessage[] }>;
   
   // Project asset operations
   getProjectAssets(projectId: string): Promise<ProjectAsset[]>;
@@ -140,33 +141,57 @@ export class DatabaseStorage implements IStorage {
     await db.delete(projectMessages).where(eq(projectMessages.projectId, projectId));
   }
 
-  async replaceProjectMessages(projectId: string, messages: any[]): Promise<void> {
+  async replaceProjectMessages(projectId: string, messages: InsertProjectMessage[]): Promise<void> {
     // Use transaction to ensure atomicity - all-or-nothing operation
     await db.transaction(async (tx) => {
       // Delete all existing messages
       await tx.delete(projectMessages).where(eq(projectMessages.projectId, projectId));
       
       // Insert all new messages
-      for (const message of messages) {
-        await tx.insert(projectMessages).values({
-          projectId,
-          role: message.role,
-          content: message.content,
-          metadata: {
-            imageUrl: message.imageUrl,
-            designs: message.designs,
-            costBreakdown: message.costBreakdown,
-            userBudget: message.userBudget,
-            jobId: message.jobId,
-            jobStatus: message.jobStatus,
-            showImageUpload: message.showImageUpload,
-            showConfirmation: message.showConfirmation,
-            confirmationDetails: message.confirmationDetails,
-            kitchenPhoto: message.kitchenPhoto,
-            inspirationImages: message.inspirationImages,
-          },
-        });
+      if (messages.length > 0) {
+        for (const message of messages) {
+          await tx.insert(projectMessages).values({
+            ...message,
+            projectId,
+          });
+        }
       }
+    });
+  }
+
+  async updateProjectWithMessages(
+    projectId: string, 
+    projectData: Partial<InsertProject>,
+    messages: InsertProjectMessage[]
+  ): Promise<{ project: Project; messages: ProjectMessage[] }> {
+    // Use single transaction to update project and replace messages atomically
+    return await db.transaction(async (tx) => {
+      // Update project metadata
+      const [updated] = await tx
+        .update(projects)
+        .set({ ...projectData, updatedAt: new Date() })
+        .where(eq(projects.id, projectId))
+        .returning();
+      
+      if (!updated) {
+        throw new Error("Project not found");
+      }
+      
+      // Replace all messages
+      await tx.delete(projectMessages).where(eq(projectMessages.projectId, projectId));
+      
+      const insertedMessages: ProjectMessage[] = [];
+      if (messages.length > 0) {
+        for (const message of messages) {
+          const [inserted] = await tx.insert(projectMessages).values({
+            ...message,
+            projectId,
+          }).returning();
+          insertedMessages.push(inserted);
+        }
+      }
+      
+      return { project: updated, messages: insertedMessages };
     });
   }
 

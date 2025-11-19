@@ -7,6 +7,7 @@ An AI-powered home renovation platform for the Dutch market that assists homeown
 Preferred communication style: Simple, everyday language
 
 ## Recent Changes
+- **November 19, 2025**: Implemented comprehensive authentication and project persistence system. Users can now create accounts using Replit Auth (Google, GitHub, X, Apple, email/password), save renovation projects with full chat history and designs, and resume work later. All project data persists to PostgreSQL with transactional safety. Auto-save functionality preserves progress automatically with 2-second debounce. Projects dashboard displays all user projects with ability to resume or create new ones.
 - **November 18, 2025**: Implemented iterative design refinement feature allowing users to select and modify individual design variants with natural language requests, supporting progressive refinement through version tracking (v1→v2→v3→...). Added polling logic with baseline version tracking to correctly detect version increments across multiple modifications. Frontend displays version badges and highlights selected designs with ring borders.
 
 ## System Architecture
@@ -26,8 +27,13 @@ The platform features a conversational chat interface (ChatGPT-style) where inte
     - `POST /api/generate-design`: Direct design generation (legacy).
     - `POST /api/estimate-cost`: Returns cost estimates without image generation.
     - `GET /api/contractors`: Lists contractors with filtering options.
-- **Middleware**: `express.json()` and `express.urlencoded()` with a 50MB payload limit for image uploads.
-- **Data Storage**: In-memory storage using Map data structures (`MemStorage` class) for users, projects, and contractors. Design jobs include structured `DesignVariant` objects with `designId`, `conceptPrompt`, `version`, and `modificationHistory`.
+    - `GET /api/projects`: Lists all projects for authenticated user.
+    - `POST /api/projects`: Creates new project for authenticated user.
+    - `GET /api/projects/:id`: Retrieves project with messages, designs, and assets.
+    - `PATCH /api/projects/:id`: Updates project metadata and messages atomically using database transaction.
+- **Authentication**: Replit Auth (OAuth) with support for Google, GitHub, X, Apple, and email/password. Session management using PostgreSQL session store (connect-pg-simple). Authentication middleware protects all project endpoints.
+- **Middleware**: `express.json()` and `express.urlencoded()` with a 50MB payload limit for image uploads. `isAuthenticated` middleware for protected routes.
+- **Data Storage**: PostgreSQL database (Neon-backed) using Drizzle ORM. Tables: sessions, users, projects, project_designs, project_messages, project_assets, contractors. All project updates use transactions for data integrity (updateProjectWithMessages wraps project metadata and message replacement in single transaction). Design jobs include structured `DesignVariant` objects with `designId`, `conceptPrompt`, `version`, and `modificationHistory`.
 
 #### AI Conversation System
 - **Chat Assistant**: GPT-4o-mini via OpenAI API for collecting renovation requirements, asking follow-up questions, and summarizing details.
