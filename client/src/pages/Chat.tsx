@@ -109,6 +109,15 @@ export default function Chat() {
   const pollIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const pollTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const loadedProjectIdRef = useRef<string | null>(null);
+  const urlProjectIdRef = useRef<string | null>(projectIdFromUrl);
+
+  // Reset the loaded project ref only when navigating to a DIFFERENT project URL
+  useEffect(() => {
+    if (urlProjectIdRef.current !== projectIdFromUrl) {
+      urlProjectIdRef.current = projectIdFromUrl;
+      loadedProjectIdRef.current = null;
+    }
+  }, [projectIdFromUrl]);
 
   // Load project if projectId is in URL
   const { data: loadedProject } = useQuery({
