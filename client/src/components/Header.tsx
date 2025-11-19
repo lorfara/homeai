@@ -15,11 +15,11 @@ export function Header() {
   const { user, isAuthenticated, isLoading } = useAuth();
 
   const handleLogin = () => {
-    window.location.href = "/api/auth/login";
+    window.location.href = "/api/login";
   };
 
   const handleLogout = () => {
-    window.location.href = "/api/auth/logout";
+    window.location.href = "/api/logout";
   };
 
   return (
