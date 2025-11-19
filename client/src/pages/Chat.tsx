@@ -318,13 +318,9 @@ export default function Chat() {
       }
     },
     onSuccess: (data) => {
-      // Invalidate all project queries to ensure fresh data on reload
-      queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
-      // Invalidate specific project using ID from result (works for both create and update)
-      const projectId = data?.project?.id || currentProjectId;
-      if (projectId) {
-        queryClient.invalidateQueries({ queryKey: ["/api/projects", projectId] });
-      }
+      // DO NOT invalidate cache here - prevents infinite loop
+      // Cache invalidation happens on manual save only
+      // Auto-save just persists current state without refetching
     },
   });
 
