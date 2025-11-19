@@ -63,11 +63,6 @@ DO NOT mention that generation will take 45-60 seconds unless the user has alrea
   // Show confirmation whenever we have complete info AND user isn't already confirming
   const shouldAskForConfirmation = renovationDetails.isComplete && !isRespondingToConfirmation;
   
-  // If we just completed collecting all info, prompt for image upload
-  if (shouldAskForConfirmation) {
-    assistantMessage += "\n\nGreat! Now you can optionally upload photos to help me create more personalized designs. Would you like to add photos of your current space or design inspiration images?";
-  }
-  
   // Check if user is confirming generation
   const userIsDeclining = /\b(no|not|nope|wait|later|don't|cancel)\b/i.test(userMessage);
   const userConfirmedGeneration = isRespondingToConfirmation && !userIsDeclining;
