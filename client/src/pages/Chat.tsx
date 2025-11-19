@@ -129,25 +129,31 @@ export default function Chat() {
       return response.json();
     },
     enabled: !!projectIdFromUrl && isAuthenticated,
+    // Allow refetch on mount to ensure we always get latest data when navigating to a project
+    refetchOnMount: true,
     refetchOnWindowFocus: false,
-    refetchOnMount: false,
     refetchOnReconnect: false,
   });
 
   // Load project data into state when available
-  // Only reload messages when switching to a different project, not on every refetch
+  // Only reload messages when switching to a different project or when project data changes
   useEffect(() => {
     if (loadedProject?.success && loadedProject.project) {
       const project = loadedProject.project;
       
-      // Only load messages if this is a different project than what we have in state
-      if (loadedProjectIdRef.current !== project.id) {
+      // Load messages if:
+      // 1. This is a different project than what we have loaded, OR
+      // 2. The project data was refetched (e.g., after navigating back to an existing project)
+      const isNewProject = loadedProjectIdRef.current !== project.id;
+      const hasProjectMessages = project.messages && project.messages.length > 0;
+      
+      if (isNewProject || hasProjectMessages) {
         loadedProjectIdRef.current = project.id;
         setProjectName(project.name || "");
         setCurrentProjectId(project.id);
 
         // Reconstruct messages from saved data
-        if (project.messages && project.messages.length > 0) {
+        if (hasProjectMessages) {
           const reconstructedMessages: Message[] = project.messages.map((msg: any) => ({
             role: msg.role,
             content: msg.content,

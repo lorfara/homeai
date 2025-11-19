@@ -51,13 +51,26 @@ export function extractRenovationDetails(messages: Message[]): RenovationDetails
     if (message.role !== "user") continue;
     
     const content = message.content.toLowerCase();
-    // Match numbers with explicit indicators:
+    
+    // First try: Match numbers with explicit indicators
     // - Currency: €25000, 25000 euros, 25000€
     // - Budget keywords: "budget is 25000", "my budget: 25000", "cost is 25000", "spend 25000"
-    const budgetMatch = content.match(/(?:€\s*(\d{1,}(?:[,.\s]\d{3})*(?:[,.\s]\d{2})?)|(\d{1,}(?:[,.\s]\d{3})*(?:[,.\s]\d{2})?)\s*(?:euros?|€)|(?:budget|cost|spend)[\s:]+(?:is|of)?\s*(\d{1,}(?:[,.\s]\d{3})*(?:[,.\s]\d{2})?)|(\d{1,}(?:[,.\s]\d{3})*(?:[,.\s]\d{2})?)\s+(?:budget|cost))/);
-    if (budgetMatch) {
+    const explicitBudgetMatch = content.match(/(?:€\s*(\d{1,}(?:[,.\s]\d{3})*(?:[,.\s]\d{2})?)|(\d{1,}(?:[,.\s]\d{3})*(?:[,.\s]\d{2})?)\s*(?:euros?|€)|(?:budget|cost|spend)[\s:]+(?:is|of)?\s*(\d{1,}(?:[,.\s]\d{3})*(?:[,.\s]\d{2})?)|(\d{1,}(?:[,.\s]\d{3})*(?:[,.\s]\d{2})?)\s+(?:budget|cost))/);
+    if (explicitBudgetMatch) {
       // Extract the matched number from whichever group matched
-      const budgetStr = (budgetMatch[1] || budgetMatch[2] || budgetMatch[3] || budgetMatch[4]).replace(/[,.\s]/g, "");
+      const budgetStr = (explicitBudgetMatch[1] || explicitBudgetMatch[2] || explicitBudgetMatch[3] || explicitBudgetMatch[4]).replace(/[,.\s]/g, "");
+      const budget = parseInt(budgetStr);
+      if (budget >= 1000 && budget <= 100000) {
+        details.budget = budget;
+        break;
+      }
+    }
+    
+    // Second try: If message is mostly just a number (like "25000" or "25,000"),
+    // treat it as a budget since user is likely responding to a budget question
+    const plainNumberMatch = content.match(/^\s*(\d{1,}(?:[,.\s]\d{3})*)\s*$/);
+    if (plainNumberMatch) {
+      const budgetStr = plainNumberMatch[1].replace(/[,.\s]/g, "");
       const budget = parseInt(budgetStr);
       if (budget >= 1000 && budget <= 100000) {
         details.budget = budget;
