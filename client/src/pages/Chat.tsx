@@ -1,12 +1,23 @@
 import { useState, useRef, useEffect } from "react";
-import { useMutation } from "@tanstack/react-query";
-import { apiRequest } from "@/lib/queryClient";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { apiRequest, queryClient } from "@/lib/queryClient";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
-import { Loader2, Send, Sparkles, Upload, X, ImageIcon } from "lucide-react";
+import { Loader2, Send, Sparkles, Upload, X, ImageIcon, Save, FolderOpen } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { extractRenovationDetails } from "@shared/renovationExtractor";
+import { useAuth } from "@/hooks/useAuth";
+import { useLocation } from "wouter";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
 
 interface DesignOption {
   designId: string;
@@ -67,6 +78,17 @@ interface ChatResponse {
 }
 
 export default function Chat() {
+  const { user, isAuthenticated } = useAuth();
+  const [, setLocation] = useLocation();
+  const { toast } = useToast();
+
+  // Get projectId from URL if present
+  const urlParams = new URLSearchParams(window.location.search);
+  const projectIdFromUrl = urlParams.get('projectId');
+
+  const [currentProjectId, setCurrentProjectId] = useState<string | null>(projectIdFromUrl);
+  const [projectName, setProjectName] = useState("");
+  const [showSaveDialog, setShowSaveDialog] = useState(false);
   const [messages, setMessages] = useState<Message[]>([
     {
       role: "assistant",
@@ -84,7 +106,47 @@ export default function Chat() {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const pollIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const pollTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-  const { toast } = useToast();
+
+  // Load project if projectId is in URL
+  const { data: loadedProject } = useQuery({
+    queryKey: ["/api/projects", projectIdFromUrl],
+    queryFn: async () => {
+      if (!projectIdFromUrl || !isAuthenticated) return null;
+      const response = await fetch(`/api/projects/${projectIdFromUrl}`);
+      if (!response.ok) throw new Error("Failed to load project");
+      return response.json();
+    },
+    enabled: !!projectIdFromUrl && isAuthenticated,
+  });
+
+  // Load project data into state when available
+  useEffect(() => {
+    if (loadedProject?.success && loadedProject.project) {
+      const project = loadedProject.project;
+      setProjectName(project.name || "");
+      setCurrentProjectId(project.id);
+
+      // Reconstruct messages from saved data
+      if (project.messages && project.messages.length > 0) {
+        const reconstructedMessages: Message[] = project.messages.map((msg: any) => ({
+          role: msg.role,
+          content: msg.content,
+          imageUrl: msg.imageUrl,
+          designs: msg.designs,
+          costBreakdown: msg.costBreakdown,
+          userBudget: msg.userBudget,
+          jobId: msg.jobId,
+          jobStatus: msg.jobStatus,
+          showImageUpload: msg.showImageUpload,
+          showConfirmation: msg.showConfirmation,
+          confirmationDetails: msg.confirmationDetails,
+          kitchenPhoto: msg.kitchenPhoto,
+          inspirationImages: msg.inspirationImages,
+        }));
+        setMessages(reconstructedMessages);
+      }
+    }
+  }, [loadedProject]);
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -217,6 +279,116 @@ export default function Chat() {
       });
     },
   });
+
+  // Auto-save mutation (triggered after each interaction)
+  const autoSaveMutation = useMutation({
+    mutationFn: async (data: { messages: Message[]; projectName?: string }) => {
+      if (!isAuthenticated) return null;
+
+      const details = extractRenovationDetails(data.messages);
+
+      if (currentProjectId) {
+        // Update existing project
+        const response = await apiRequest("PATCH", `/api/projects/${currentProjectId}`, {
+          name: data.projectName || projectName || "Untitled Project",
+          roomType: details.roomType || null,
+          style: details.style || null,
+          budget: details.budget || null,
+          messages: data.messages,
+        });
+        return response.json();
+      } else {
+        // Create new project
+        const response = await apiRequest("POST", "/api/projects", {
+          name: data.projectName || projectName || "Untitled Project",
+          roomType: details.roomType || null,
+          style: details.style || null,
+          budget: details.budget || null,
+          messages: data.messages,
+        });
+        const result = await response.json();
+        if (result.success) {
+          setCurrentProjectId(result.project.id);
+          // Update URL without refresh
+          window.history.replaceState({}, '', `/chat?projectId=${result.project.id}`);
+        }
+        return result;
+      }
+    },
+    onSuccess: (data) => {
+      // Invalidate all project queries to ensure fresh data on reload
+      queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
+      // Invalidate specific project using ID from result (works for both create and update)
+      const projectId = data?.project?.id || currentProjectId;
+      if (projectId) {
+        queryClient.invalidateQueries({ queryKey: ["/api/projects", projectId] });
+      }
+    },
+  });
+
+  // Manual save mutation (triggered by save button)
+  const manualSaveMutation = useMutation({
+    mutationFn: async (data: { name: string }) => {
+      if (!isAuthenticated) {
+        throw new Error("You must be logged in to save projects");
+      }
+
+      const details = extractRenovationDetails(messages);
+
+      if (currentProjectId) {
+        const response = await apiRequest("PATCH", `/api/projects/${currentProjectId}`, {
+          name: data.name,
+          roomType: details.roomType || null,
+          style: details.style || null,
+          budget: details.budget || null,
+          messages: messages,
+        });
+        return response.json();
+      } else {
+        const response = await apiRequest("POST", "/api/projects", {
+          name: data.name,
+          roomType: details.roomType || null,
+          style: details.style || null,
+          budget: details.budget || null,
+          messages: messages,
+        });
+        const result = await response.json();
+        if (result.success) {
+          setCurrentProjectId(result.project.id);
+          window.history.replaceState({}, '', `/chat?projectId=${result.project.id}`);
+        }
+        return result;
+      }
+    },
+    onSuccess: (data) => {
+      setShowSaveDialog(false);
+      if (data.success) {
+        setProjectName(data.project.name);
+        toast({
+          title: "Project saved",
+          description: `Your project "${data.project.name}" has been saved successfully.`,
+        });
+        queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
+      }
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Save failed",
+        description: error.message || "Failed to save project. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Auto-save after message updates (debounced)
+  useEffect(() => {
+    if (messages.length > 1 && isAuthenticated) {
+      const timer = setTimeout(() => {
+        autoSaveMutation.mutate({ messages });
+      }, 2000);
+      return () => clearTimeout(timer);
+    }
+  }, [messages, isAuthenticated]);
 
   // Cleanup polling on unmount
   useEffect(() => {
@@ -521,9 +693,55 @@ export default function Chat() {
           <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center">
             <Sparkles className="w-5 h-5 text-primary" />
           </div>
-          <div>
-            <h1 className="text-lg font-semibold">AI Renovation Advisor</h1>
-            <p className="text-sm text-muted-foreground">Chat with AI to plan your renovation</p>
+          <div className="flex-1">
+            <h1 className="text-lg font-semibold">
+              {projectName || "AI Renovation Advisor"}
+            </h1>
+            <p className="text-sm text-muted-foreground">
+              {projectName ? "Your renovation project" : "Chat with AI to plan your renovation"}
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            {isAuthenticated ? (
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setLocation("/projects")}
+                  data-testid="button-view-projects"
+                >
+                  <FolderOpen className="w-4 h-4 mr-2" />
+                  Projects
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setShowSaveDialog(true)}
+                  disabled={messages.length <= 1}
+                  data-testid="button-save-project"
+                >
+                  <Save className="w-4 h-4 mr-2" />
+                  {currentProjectId ? "Rename" : "Save"}
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => window.location.href = "/api/logout"}
+                  data-testid="button-logout"
+                >
+                  Logout
+                </Button>
+              </>
+            ) : (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => window.location.href = "/api/login"}
+                data-testid="button-login"
+              >
+                Login
+              </Button>
+            )}
           </div>
         </div>
       </div>
@@ -975,6 +1193,65 @@ export default function Chat() {
           </form>
         </div>
       </div>
+
+      {/* Save Project Dialog */}
+      <Dialog open={showSaveDialog} onOpenChange={setShowSaveDialog}>
+        <DialogContent data-testid="dialog-save-project">
+          <DialogHeader>
+            <DialogTitle>{currentProjectId ? "Rename Project" : "Save Project"}</DialogTitle>
+            <DialogDescription>
+              {currentProjectId 
+                ? "Give your project a memorable name" 
+                : "Save your renovation project to continue later"}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-4 py-4">
+            <div className="grid gap-2">
+              <Label htmlFor="project-name">Project Name</Label>
+              <Input
+                id="project-name"
+                value={projectName}
+                onChange={(e) => setProjectName(e.target.value)}
+                placeholder="e.g., Kitchen Renovation 2024"
+                data-testid="input-project-name"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setShowSaveDialog(false)}
+              data-testid="button-cancel-save"
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={() => {
+                if (projectName.trim()) {
+                  manualSaveMutation.mutate({ name: projectName.trim() });
+                } else {
+                  toast({
+                    title: "Name required",
+                    description: "Please enter a project name",
+                    variant: "destructive",
+                  });
+                }
+              }}
+              disabled={manualSaveMutation.isPending}
+              data-testid="button-confirm-save"
+            >
+              {manualSaveMutation.isPending ? (
+                <>
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  Saving...
+                </>
+              ) : (
+                "Save Project"
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

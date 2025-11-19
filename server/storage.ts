@@ -41,6 +41,8 @@ export interface IStorage {
   // Project message operations
   getProjectMessages(projectId: string): Promise<ProjectMessage[]>;
   createProjectMessage(message: InsertProjectMessage): Promise<ProjectMessage>;
+  deleteProjectMessages(projectId: string): Promise<void>;
+  replaceProjectMessages(projectId: string, messages: any[]): Promise<void>;
   
   // Project asset operations
   getProjectAssets(projectId: string): Promise<ProjectAsset[]>;
@@ -132,6 +134,40 @@ export class DatabaseStorage implements IStorage {
   async createProjectMessage(messageData: InsertProjectMessage): Promise<ProjectMessage> {
     const [message] = await db.insert(projectMessages).values(messageData).returning();
     return message;
+  }
+
+  async deleteProjectMessages(projectId: string): Promise<void> {
+    await db.delete(projectMessages).where(eq(projectMessages.projectId, projectId));
+  }
+
+  async replaceProjectMessages(projectId: string, messages: any[]): Promise<void> {
+    // Use transaction to ensure atomicity - all-or-nothing operation
+    await db.transaction(async (tx) => {
+      // Delete all existing messages
+      await tx.delete(projectMessages).where(eq(projectMessages.projectId, projectId));
+      
+      // Insert all new messages
+      for (const message of messages) {
+        await tx.insert(projectMessages).values({
+          projectId,
+          role: message.role,
+          content: message.content,
+          metadata: {
+            imageUrl: message.imageUrl,
+            designs: message.designs,
+            costBreakdown: message.costBreakdown,
+            userBudget: message.userBudget,
+            jobId: message.jobId,
+            jobStatus: message.jobStatus,
+            showImageUpload: message.showImageUpload,
+            showConfirmation: message.showConfirmation,
+            confirmationDetails: message.confirmationDetails,
+            kitchenPhoto: message.kitchenPhoto,
+            inspirationImages: message.inspirationImages,
+          },
+        });
+      }
+    });
   }
 
   // Project asset operations

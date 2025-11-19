@@ -81,10 +81,38 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post('/api/projects', isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.user.claims.sub;
+      const { messages, ...projectData } = req.body;
+      
+      // Create the project
       const project = await storage.createProject({
-        ...req.body,
+        ...projectData,
         userId,
       });
+      
+      // Save messages to project_messages table if provided
+      if (messages && Array.isArray(messages)) {
+        for (const message of messages) {
+          await storage.createProjectMessage({
+            projectId: project.id,
+            role: message.role,
+            content: message.content,
+            metadata: {
+              imageUrl: message.imageUrl,
+              designs: message.designs,
+              costBreakdown: message.costBreakdown,
+              userBudget: message.userBudget,
+              jobId: message.jobId,
+              jobStatus: message.jobStatus,
+              showImageUpload: message.showImageUpload,
+              showConfirmation: message.showConfirmation,
+              confirmationDetails: message.confirmationDetails,
+              kitchenPhoto: message.kitchenPhoto,
+              inspirationImages: message.inspirationImages,
+            },
+          });
+        }
+      }
+      
       res.json({ success: true, project });
     } catch (error: any) {
       console.error("Error creating project:", error);
@@ -107,8 +135,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       // Load all project data
       const designs = await storage.getProjectDesigns(project.id);
-      const messages = await storage.getProjectMessages(project.id);
+      const dbMessages = await storage.getProjectMessages(project.id);
       const assets = await storage.getProjectAssets(project.id);
+
+      // Reconstruct messages from database with metadata
+      const messages = dbMessages.map((msg: any) => ({
+        role: msg.role,
+        content: msg.content,
+        ...(msg.metadata || {}),
+      }));
 
       res.json({
         success: true,
@@ -138,7 +173,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(403).json({ success: false, error: "Forbidden" });
       }
 
-      const updated = await storage.updateProject(req.params.id, req.body);
+      const { messages, ...projectData } = req.body;
+
+      // Update the project
+      const updated = await storage.updateProject(req.params.id, projectData);
+      
+      // Save/update messages if provided - use transactional replacement
+      if (messages && Array.isArray(messages)) {
+        await storage.replaceProjectMessages(req.params.id, messages);
+      }
+      
       res.json({ success: true, project: updated });
     } catch (error: any) {
       console.error("Error updating project:", error);
