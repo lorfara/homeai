@@ -225,37 +225,49 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const userId = req.user.claims.sub;
       const { messages, ...projectData } = req.body;
       
-      // Create the project
-      const project = await storage.createProject({
-        ...projectData,
-        userId,
-      });
-      
-      // Save messages to project_messages table if provided
+      // If messages are provided, use atomic transaction to create everything together
       if (messages && Array.isArray(messages)) {
-        for (const message of messages) {
-          await storage.createProjectMessage({
-            projectId: project.id,
-            role: message.role,
-            content: message.content,
-            metadata: {
-              imageUrl: message.imageUrl,
-              designs: message.designs,
-              costBreakdown: message.costBreakdown,
-              userBudget: message.userBudget,
-              jobId: message.jobId,
-              jobStatus: message.jobStatus,
-              showImageUpload: message.showImageUpload,
-              showConfirmation: message.showConfirmation,
-              confirmationDetails: message.confirmationDetails,
-              kitchenPhoto: message.kitchenPhoto,
-              inspirationImages: message.inspirationImages,
-            },
-          });
-        }
+        // Extract designs and assets from messages
+        const designs = extractDesignsFromMessages(messages);
+        const assets = extractAssetsFromMessages(messages);
+        
+        // Transform and validate messages from frontend format to database format
+        // Note: projectId will be set by the storage method after project creation
+        const validatedMessages: InsertProjectMessage[] = messages.map(msg => {
+          // Extract metadata fields from message object
+          const { role, content, ...metadata } = msg;
+          
+          // Create message object for validation (projectId will be added later)
+          const messageToValidate = {
+            projectId: 'temp', // Placeholder, will be replaced in storage method
+            role,
+            content,
+            metadata: Object.keys(metadata).length > 0 ? metadata : undefined,
+          };
+          
+          // Validate using schema
+          const validated = insertProjectMessageSchema.parse(messageToValidate);
+          return validated;
+        });
+
+        // Use atomic transaction to create project, messages, designs, and assets together
+        const result = await storage.createProjectWithMessagesDesignsAndAssets(
+          { ...projectData, userId },
+          validatedMessages,
+          designs,
+          assets
+        );
+        
+        res.json({ success: true, project: result.project });
+      } else {
+        // No messages provided, just create the project
+        const project = await storage.createProject({
+          ...projectData,
+          userId,
+        });
+        
+        res.json({ success: true, project });
       }
-      
-      res.json({ success: true, project });
     } catch (error: any) {
       console.error("Error creating project:", error);
       res.status(500).json({ success: false, error: error.message });

@@ -49,6 +49,14 @@ export interface IStorage {
   getProjectAssets(projectId: string): Promise<ProjectAsset[]>;
   createProjectAsset(asset: InsertProjectAsset): Promise<ProjectAsset>;
   
+  // Comprehensive project create (with messages, designs, and assets)
+  createProjectWithMessagesDesignsAndAssets(
+    projectData: InsertProject,
+    messages: InsertProjectMessage[],
+    designs: Omit<InsertProjectDesign, 'projectId'>[],
+    assets: Omit<InsertProjectAsset, 'projectId'>[]
+  ): Promise<{ project: Project; messages: ProjectMessage[]; designs: ProjectDesign[]; assets: ProjectAsset[] }>;
+  
   // Comprehensive project update (with messages, designs, and assets)
   updateProjectWithMessagesDesignsAndAssets(
     projectId: string,
@@ -201,6 +209,67 @@ export class DatabaseStorage implements IStorage {
       }
       
       return { project: updated, messages: insertedMessages };
+    });
+  }
+
+  async createProjectWithMessagesDesignsAndAssets(
+    projectData: InsertProject,
+    messages: InsertProjectMessage[],
+    designs: Omit<InsertProjectDesign, 'projectId'>[],
+    assets: Omit<InsertProjectAsset, 'projectId'>[]
+  ): Promise<{ project: Project; messages: ProjectMessage[]; designs: ProjectDesign[]; assets: ProjectAsset[] }> {
+    // Use single transaction to create project, messages, designs, and assets atomically
+    return await db.transaction(async (tx) => {
+      // Create the project
+      const [created] = await tx
+        .insert(projects)
+        .values(projectData)
+        .returning();
+      
+      const projectId = created.id;
+      
+      // Insert all messages
+      const insertedMessages: ProjectMessage[] = [];
+      if (messages.length > 0) {
+        for (const message of messages) {
+          const [inserted] = await tx.insert(projectMessages).values({
+            ...message,
+            projectId,
+          }).returning();
+          insertedMessages.push(inserted);
+        }
+      }
+      
+      // Insert all designs
+      const insertedDesigns: ProjectDesign[] = [];
+      if (designs.length > 0) {
+        for (const design of designs) {
+          const [inserted] = await tx.insert(projectDesigns).values({
+            ...design,
+            projectId,
+          }).returning();
+          insertedDesigns.push(inserted);
+        }
+      }
+      
+      // Insert all assets
+      const insertedAssets: ProjectAsset[] = [];
+      if (assets.length > 0) {
+        for (const asset of assets) {
+          const [inserted] = await tx.insert(projectAssets).values({
+            ...asset,
+            projectId,
+          }).returning();
+          insertedAssets.push(inserted);
+        }
+      }
+      
+      return { 
+        project: created, 
+        messages: insertedMessages,
+        designs: insertedDesigns,
+        assets: insertedAssets
+      };
     });
   }
 
