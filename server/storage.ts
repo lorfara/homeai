@@ -1,26 +1,183 @@
-import { type User, type InsertUser, type Contractor } from "@shared/schema";
+import {
+  type User,
+  type UpsertUser,
+  type Contractor,
+  type Project,
+  type InsertProject,
+  type ProjectDesign,
+  type InsertProjectDesign,
+  type ProjectMessage,
+  type InsertProjectMessage,
+  type ProjectAsset,
+  type InsertProjectAsset,
+  users,
+  projects,
+  projectDesigns,
+  projectMessages,
+  projectAssets,
+  contractors,
+} from "@shared/schema";
+import { db } from "./db";
+import { eq, and, desc } from "drizzle-orm";
 import { randomUUID } from "crypto";
 
 export interface IStorage {
+  // User operations (required by Replit Auth)
   getUser(id: string): Promise<User | undefined>;
-  getUserByUsername(username: string): Promise<User | undefined>;
-  createUser(user: InsertUser): Promise<User>;
+  upsertUser(user: UpsertUser): Promise<User>;
+  
+  // Project operations
+  getUserProjects(userId: string): Promise<Project[]>;
+  getProject(id: string): Promise<Project | undefined>;
+  createProject(project: InsertProject): Promise<Project>;
+  updateProject(id: string, updates: Partial<InsertProject>): Promise<Project>;
+  
+  // Project design operations
+  getProjectDesigns(projectId: string): Promise<ProjectDesign[]>;
+  createProjectDesign(design: InsertProjectDesign): Promise<ProjectDesign>;
+  updateProjectDesign(id: string, updates: Partial<InsertProjectDesign>): Promise<ProjectDesign>;
+  getDesignByDesignId(projectId: string, designId: string): Promise<ProjectDesign | undefined>;
+  
+  // Project message operations
+  getProjectMessages(projectId: string): Promise<ProjectMessage[]>;
+  createProjectMessage(message: InsertProjectMessage): Promise<ProjectMessage>;
+  
+  // Project asset operations
+  getProjectAssets(projectId: string): Promise<ProjectAsset[]>;
+  createProjectAsset(asset: InsertProjectAsset): Promise<ProjectAsset>;
+  
+  // Contractor operations
   getContractors(filters?: { specialization?: string; location?: string }): Promise<Contractor[]>;
   getContractor(id: string): Promise<Contractor | undefined>;
 }
 
-export class MemStorage implements IStorage {
-  private users: Map<string, User>;
-  private contractors: Map<string, Contractor>;
-
-  constructor() {
-    this.users = new Map();
-    this.contractors = new Map();
-    this.seedContractors();
+export class DatabaseStorage implements IStorage {
+  // User operations (required by Replit Auth)
+  async getUser(id: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.id, id));
+    return user;
   }
 
-  private seedContractors() {
-    const sampleContractors: Contractor[] = [
+  async upsertUser(userData: UpsertUser): Promise<User> {
+    const [user] = await db
+      .insert(users)
+      .values(userData)
+      .onConflictDoUpdate({
+        target: users.id,
+        set: {
+          ...userData,
+          updatedAt: new Date(),
+        },
+      })
+      .returning();
+    return user;
+  }
+
+  // Project operations
+  async getUserProjects(userId: string): Promise<Project[]> {
+    return db.select().from(projects).where(eq(projects.userId, userId)).orderBy(desc(projects.updatedAt));
+  }
+
+  async getProject(id: string): Promise<Project | undefined> {
+    const [project] = await db.select().from(projects).where(eq(projects.id, id));
+    return project;
+  }
+
+  async createProject(projectData: InsertProject): Promise<Project> {
+    const [project] = await db.insert(projects).values(projectData).returning();
+    return project;
+  }
+
+  async updateProject(id: string, updates: Partial<InsertProject>): Promise<Project> {
+    const [project] = await db
+      .update(projects)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(projects.id, id))
+      .returning();
+    return project;
+  }
+
+  // Project design operations
+  async getProjectDesigns(projectId: string): Promise<ProjectDesign[]> {
+    return db.select().from(projectDesigns).where(eq(projectDesigns.projectId, projectId)).orderBy(desc(projectDesigns.createdAt));
+  }
+
+  async createProjectDesign(designData: InsertProjectDesign): Promise<ProjectDesign> {
+    const [design] = await db.insert(projectDesigns).values(designData).returning();
+    return design;
+  }
+
+  async updateProjectDesign(id: string, updates: Partial<InsertProjectDesign>): Promise<ProjectDesign> {
+    const [design] = await db
+      .update(projectDesigns)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(projectDesigns.id, id))
+      .returning();
+    return design;
+  }
+
+  async getDesignByDesignId(projectId: string, designId: string): Promise<ProjectDesign | undefined> {
+    const [design] = await db
+      .select()
+      .from(projectDesigns)
+      .where(and(eq(projectDesigns.projectId, projectId), eq(projectDesigns.designId, designId)));
+    return design;
+  }
+
+  // Project message operations
+  async getProjectMessages(projectId: string): Promise<ProjectMessage[]> {
+    return db.select().from(projectMessages).where(eq(projectMessages.projectId, projectId)).orderBy(projectMessages.createdAt);
+  }
+
+  async createProjectMessage(messageData: InsertProjectMessage): Promise<ProjectMessage> {
+    const [message] = await db.insert(projectMessages).values(messageData).returning();
+    return message;
+  }
+
+  // Project asset operations
+  async getProjectAssets(projectId: string): Promise<ProjectAsset[]> {
+    return db.select().from(projectAssets).where(eq(projectAssets.projectId, projectId)).orderBy(projectAssets.createdAt);
+  }
+
+  async createProjectAsset(assetData: InsertProjectAsset): Promise<ProjectAsset> {
+    const [asset] = await db.insert(projectAssets).values(assetData).returning();
+    return asset;
+  }
+
+  // Contractor operations
+  async getContractors(filters?: { specialization?: string; location?: string }): Promise<Contractor[]> {
+    // Try to get from database, if empty seed the database
+    let contractorList = await db.select().from(contractors);
+    
+    if (contractorList.length === 0) {
+      // Database is empty, seed it
+      await this.seedContractorsToDatabase();
+      contractorList = await db.select().from(contractors);
+    }
+    
+    // Apply filters
+    if (filters?.specialization) {
+      contractorList = contractorList.filter(c => 
+        c.specialization.toLowerCase().includes(filters.specialization!.toLowerCase())
+      );
+    }
+    
+    if (filters?.location) {
+      contractorList = contractorList.filter(c => 
+        c.location.toLowerCase().includes(filters.location!.toLowerCase())
+      );
+    }
+    
+    return contractorList;
+  }
+
+  async getContractor(id: string): Promise<Contractor | undefined> {
+    const [contractor] = await db.select().from(contractors).where(eq(contractors.id, id));
+    return contractor;
+  }
+
+  private async seedContractorsToDatabase() {
+    const sampleContractors = [
       {
         id: randomUUID(),
         name: "Jan van der Berg",
@@ -89,49 +246,13 @@ export class MemStorage implements IStorage {
       }
     ];
 
-    sampleContractors.forEach(contractor => {
-      this.contractors.set(contractor.id, contractor);
-    });
-  }
-
-  async getUser(id: string): Promise<User | undefined> {
-    return this.users.get(id);
-  }
-
-  async getUserByUsername(username: string): Promise<User | undefined> {
-    return Array.from(this.users.values()).find(
-      (user) => user.username === username,
-    );
-  }
-
-  async createUser(insertUser: InsertUser): Promise<User> {
-    const id = randomUUID();
-    const user: User = { ...insertUser, id };
-    this.users.set(id, user);
-    return user;
-  }
-
-  async getContractors(filters?: { specialization?: string; location?: string }): Promise<Contractor[]> {
-    let contractors = Array.from(this.contractors.values());
-    
-    if (filters?.specialization) {
-      contractors = contractors.filter(c => 
-        c.specialization.toLowerCase().includes(filters.specialization!.toLowerCase())
-      );
+    try {
+      await db.insert(contractors).values(sampleContractors);
+      console.log('Seeded contractors to database');
+    } catch (error) {
+      console.log('Contractors already seeded or error seeding:', error);
     }
-    
-    if (filters?.location) {
-      contractors = contractors.filter(c => 
-        c.location.toLowerCase().includes(filters.location!.toLowerCase())
-      );
-    }
-    
-    return contractors;
-  }
-
-  async getContractor(id: string): Promise<Contractor | undefined> {
-    return this.contractors.get(id);
   }
 }
 
-export const storage = new MemStorage();
+export const storage = new DatabaseStorage();

@@ -8,6 +8,7 @@ import { chatWithAssistant } from "./chat";
 import { z } from "zod";
 import { jobManager } from "./jobs";
 import { generateThreeDesigns } from "./designGenerator";
+import { setupAuth, isAuthenticated } from "./replitAuth";
 
 const generateDesignSchema = z.object({
   roomType: z.string().min(1, "Room type is required"),
@@ -46,9 +47,104 @@ const regenerateDesignSchema = z.object({
 
 export async function registerRoutes(app: Express): Promise<Server> {
   
-  // Increase payload limit to handle large base64 images (up to 25MB)
-  app.use(express.json({ limit: '25mb' }));
-  app.use(express.urlencoded({ extended: true, limit: '25mb' }));
+  // Increase payload limit to handle large base64 images (up to 50MB)
+  app.use(express.json({ limit: '50mb' }));
+  app.use(express.urlencoded({ extended: true, limit: '50mb' }));
+
+  // Setup authentication
+  await setupAuth(app);
+
+  // Auth routes
+  app.get('/api/auth/user', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const user = await storage.getUser(userId);
+      res.json(user);
+    } catch (error) {
+      console.error("Error fetching user:", error);
+      res.status(500).json({ message: "Failed to fetch user" });
+    }
+  });
+
+  // Project routes (protected)
+  app.get('/api/projects', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const projects = await storage.getUserProjects(userId);
+      res.json({ success: true, projects });
+    } catch (error: any) {
+      console.error("Error fetching projects:", error);
+      res.status(500).json({ success: false, error: error.message });
+    }
+  });
+
+  app.post('/api/projects', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const project = await storage.createProject({
+        ...req.body,
+        userId,
+      });
+      res.json({ success: true, project });
+    } catch (error: any) {
+      console.error("Error creating project:", error);
+      res.status(500).json({ success: false, error: error.message });
+    }
+  });
+
+  app.get('/api/projects/:id', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const project = await storage.getProject(req.params.id);
+      
+      if (!project) {
+        return res.status(404).json({ success: false, error: "Project not found" });
+      }
+
+      if (project.userId !== userId) {
+        return res.status(403).json({ success: false, error: "Forbidden" });
+      }
+
+      // Load all project data
+      const designs = await storage.getProjectDesigns(project.id);
+      const messages = await storage.getProjectMessages(project.id);
+      const assets = await storage.getProjectAssets(project.id);
+
+      res.json({
+        success: true,
+        project: {
+          ...project,
+          designs,
+          messages,
+          assets,
+        },
+      });
+    } catch (error: any) {
+      console.error("Error fetching project:", error);
+      res.status(500).json({ success: false, error: error.message });
+    }
+  });
+
+  app.patch('/api/projects/:id', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const project = await storage.getProject(req.params.id);
+      
+      if (!project) {
+        return res.status(404).json({ success: false, error: "Project not found" });
+      }
+
+      if (project.userId !== userId) {
+        return res.status(403).json({ success: false, error: "Forbidden" });
+      }
+
+      const updated = await storage.updateProject(req.params.id, req.body);
+      res.json({ success: true, project: updated });
+    } catch (error: any) {
+      console.error("Error updating project:", error);
+      res.status(500).json({ success: false, error: error.message });
+    }
+  });
   
   app.post("/api/generate-design", async (req, res) => {
     try {
