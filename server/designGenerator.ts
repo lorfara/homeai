@@ -134,6 +134,7 @@ async function generateSingleDesign(
   const budgetTier = job.budget < 10000 ? "budget-friendly" : 
                      job.budget < 30000 ? "mid-range" : "high-end";
   promptParts.push(`${budgetTier} quality finishes.`);
+  promptParts.push(`Bright, well-lit space with abundant natural light and excellent illumination.`);
   promptParts.push(`Professional interior design, realistic, maintain the room structure.`);
 
   const prompt = promptParts.join(" ");
@@ -225,7 +226,8 @@ export async function regenerateDesignVariant(
     console.log(`Regenerating design ${designId} for job ${jobId} with adjustments: ${adjustments}`);
 
     // Build the modified prompt by combining original concept with adjustments
-    const modifiedPrompt = `${originalDesign.conceptPrompt} Additionally, ${adjustments}`;
+    // Ensure brightness is maintained even with modifications
+    const modifiedPrompt = `${originalDesign.conceptPrompt} Additionally, ${adjustments}. Ensure bright, well-lit space with excellent illumination.`;
 
     console.log(`Modified prompt:`, modifiedPrompt.substring(0, 100) + "...");
 
