@@ -108,6 +108,7 @@ export default function Chat() {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const pollIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const pollTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const loadedProjectIdRef = useRef<string | null>(null);
 
   // Load project if projectId is in URL
   const { data: loadedProject } = useQuery({
@@ -119,33 +120,42 @@ export default function Chat() {
       return response.json();
     },
     enabled: !!projectIdFromUrl && isAuthenticated,
+    refetchOnWindowFocus: false,
+    refetchOnMount: false,
+    refetchOnReconnect: false,
   });
 
   // Load project data into state when available
+  // Only reload messages when switching to a different project, not on every refetch
   useEffect(() => {
     if (loadedProject?.success && loadedProject.project) {
       const project = loadedProject.project;
-      setProjectName(project.name || "");
-      setCurrentProjectId(project.id);
+      
+      // Only load messages if this is a different project than what we have in state
+      if (loadedProjectIdRef.current !== project.id) {
+        loadedProjectIdRef.current = project.id;
+        setProjectName(project.name || "");
+        setCurrentProjectId(project.id);
 
-      // Reconstruct messages from saved data
-      if (project.messages && project.messages.length > 0) {
-        const reconstructedMessages: Message[] = project.messages.map((msg: any) => ({
-          role: msg.role,
-          content: msg.content,
-          imageUrl: msg.imageUrl,
-          designs: msg.designs,
-          costBreakdown: msg.costBreakdown,
-          userBudget: msg.userBudget,
-          jobId: msg.jobId,
-          jobStatus: msg.jobStatus,
-          showImageUpload: msg.showImageUpload,
-          showConfirmation: msg.showConfirmation,
-          confirmationDetails: msg.confirmationDetails,
-          kitchenPhoto: msg.kitchenPhoto,
-          inspirationImages: msg.inspirationImages,
-        }));
-        setMessages(reconstructedMessages);
+        // Reconstruct messages from saved data
+        if (project.messages && project.messages.length > 0) {
+          const reconstructedMessages: Message[] = project.messages.map((msg: any) => ({
+            role: msg.role,
+            content: msg.content,
+            imageUrl: msg.imageUrl,
+            designs: msg.designs,
+            costBreakdown: msg.costBreakdown,
+            userBudget: msg.userBudget,
+            jobId: msg.jobId,
+            jobStatus: msg.jobStatus,
+            showImageUpload: msg.showImageUpload,
+            showConfirmation: msg.showConfirmation,
+            confirmationDetails: msg.confirmationDetails,
+            kitchenPhoto: msg.kitchenPhoto,
+            inspirationImages: msg.inspirationImages,
+          }));
+          setMessages(reconstructedMessages);
+        }
       }
     }
   }, [loadedProject]);
