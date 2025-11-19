@@ -7,6 +7,7 @@ import Home from "@/pages/Home";
 import Chat from "@/pages/Chat";
 import Wizard from "@/pages/Wizard";
 import Contractors from "@/pages/Contractors";
+import Projects from "@/pages/Projects";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -16,6 +17,7 @@ function Router() {
       <Route path="/chat" component={Chat} />
       <Route path="/wizard" component={Wizard} />
       <Route path="/contractors" component={Contractors} />
+      <Route path="/projects" component={Projects} />
       <Route component={NotFound} />
     </Switch>
   );
