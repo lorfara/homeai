@@ -4,7 +4,7 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
-import { Loader2, Send, Sparkles, Upload, X, ImageIcon, Save, FolderOpen } from "lucide-react";
+import { Loader2, Send, Sparkles, Upload, X, ImageIcon, Save, FolderOpen, Pencil, Check } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { extractRenovationDetails } from "@shared/renovationExtractor";
 import { useAuth } from "@/hooks/useAuth";
@@ -89,6 +89,8 @@ export default function Chat() {
   const [currentProjectId, setCurrentProjectId] = useState<string | null>(projectIdFromUrl);
   const [projectName, setProjectName] = useState("");
   const [showSaveDialog, setShowSaveDialog] = useState(false);
+  const [isEditingTitle, setIsEditingTitle] = useState(false);
+  const [editedTitle, setEditedTitle] = useState("");
   const [messages, setMessages] = useState<Message[]>([
     {
       role: "assistant",
@@ -398,6 +400,44 @@ export default function Chat() {
     };
   }, []);
 
+  const handleStartEditTitle = () => {
+    setEditedTitle(projectName || "Untitled Project");
+    setIsEditingTitle(true);
+  };
+
+  const handleSaveTitle = async () => {
+    if (!editedTitle.trim() || !currentProjectId) {
+      setIsEditingTitle(false);
+      return;
+    }
+
+    setProjectName(editedTitle.trim());
+    setIsEditingTitle(false);
+
+    // Save the title immediately
+    try {
+      await apiRequest("PATCH", `/api/projects/${currentProjectId}`, {
+        name: editedTitle.trim(),
+      });
+      toast({
+        title: "Title updated",
+        description: "Project title has been saved.",
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
+    } catch (error: any) {
+      toast({
+        title: "Failed to update title",
+        description: error.message,
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleCancelEditTitle = () => {
+    setIsEditingTitle(false);
+    setEditedTitle("");
+  };
+
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>, type: 'inspiration' | 'kitchen', messageIndex: number) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -694,9 +734,47 @@ export default function Chat() {
             <Sparkles className="w-5 h-5 text-primary" />
           </div>
           <div className="flex-1">
-            <h1 className="text-lg font-semibold">
-              {projectName || "AI Renovation Advisor"}
-            </h1>
+            {isEditingTitle && currentProjectId ? (
+              <div className="flex items-center gap-2">
+                <Input
+                  value={editedTitle}
+                  onChange={(e) => setEditedTitle(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') handleSaveTitle();
+                    if (e.key === 'Escape') handleCancelEditTitle();
+                  }}
+                  onBlur={handleSaveTitle}
+                  autoFocus
+                  className="text-lg font-semibold h-9"
+                  data-testid="input-edit-title"
+                />
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  onClick={handleSaveTitle}
+                  data-testid="button-save-title"
+                >
+                  <Check className="w-4 h-4" />
+                </Button>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2">
+                <h1 className="text-lg font-semibold">
+                  {projectName || "AI Renovation Advisor"}
+                </h1>
+                {currentProjectId && (
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    onClick={handleStartEditTitle}
+                    className="w-7 h-7"
+                    data-testid="button-edit-title"
+                  >
+                    <Pencil className="w-3 h-3" />
+                  </Button>
+                )}
+              </div>
+            )}
             <p className="text-sm text-muted-foreground">
               {projectName ? "Your renovation project" : "Chat with AI to plan your renovation"}
             </p>

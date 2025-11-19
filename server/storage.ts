@@ -49,6 +49,15 @@ export interface IStorage {
   getProjectAssets(projectId: string): Promise<ProjectAsset[]>;
   createProjectAsset(asset: InsertProjectAsset): Promise<ProjectAsset>;
   
+  // Comprehensive project update (with messages, designs, and assets)
+  updateProjectWithMessagesDesignsAndAssets(
+    projectId: string,
+    projectData: Partial<InsertProject>,
+    messages: InsertProjectMessage[],
+    designs: Omit<InsertProjectDesign, 'projectId'>[],
+    assets: Omit<InsertProjectAsset, 'projectId'>[]
+  ): Promise<{ project: Project; messages: ProjectMessage[]; designs: ProjectDesign[]; assets: ProjectAsset[] }>;
+  
   // Contractor operations
   getContractors(filters?: { specialization?: string; location?: string }): Promise<Contractor[]>;
   getContractor(id: string): Promise<Contractor | undefined>;
@@ -105,7 +114,7 @@ export class DatabaseStorage implements IStorage {
     return db.select().from(projectDesigns).where(eq(projectDesigns.projectId, projectId)).orderBy(desc(projectDesigns.createdAt));
   }
 
-  async createProjectDesign(designData: InsertProjectDesign): Promise<ProjectDesign> {
+  async createProjectDesign(designData: InsertProjectDesign & { projectId: string }): Promise<ProjectDesign> {
     const [design] = await db.insert(projectDesigns).values(designData).returning();
     return design;
   }
@@ -192,6 +201,74 @@ export class DatabaseStorage implements IStorage {
       }
       
       return { project: updated, messages: insertedMessages };
+    });
+  }
+
+  async updateProjectWithMessagesDesignsAndAssets(
+    projectId: string,
+    projectData: Partial<InsertProject>,
+    messages: InsertProjectMessage[],
+    designs: Omit<InsertProjectDesign, 'projectId'>[],
+    assets: Omit<InsertProjectAsset, 'projectId'>[]
+  ): Promise<{ project: Project; messages: ProjectMessage[]; designs: ProjectDesign[]; assets: ProjectAsset[] }> {
+    // Use single transaction to update project, messages, designs, and assets atomically
+    return await db.transaction(async (tx) => {
+      // Update project metadata
+      const [updated] = await tx
+        .update(projects)
+        .set({ ...projectData, updatedAt: new Date() })
+        .where(eq(projects.id, projectId))
+        .returning();
+      
+      if (!updated) {
+        throw new Error("Project not found");
+      }
+      
+      // Replace all messages
+      await tx.delete(projectMessages).where(eq(projectMessages.projectId, projectId));
+      const insertedMessages: ProjectMessage[] = [];
+      if (messages.length > 0) {
+        for (const message of messages) {
+          const [inserted] = await tx.insert(projectMessages).values({
+            ...message,
+            projectId,
+          }).returning();
+          insertedMessages.push(inserted);
+        }
+      }
+      
+      // Replace all designs
+      await tx.delete(projectDesigns).where(eq(projectDesigns.projectId, projectId));
+      const insertedDesigns: ProjectDesign[] = [];
+      if (designs.length > 0) {
+        for (const design of designs) {
+          const [inserted] = await tx.insert(projectDesigns).values({
+            ...design,
+            projectId,
+          }).returning();
+          insertedDesigns.push(inserted);
+        }
+      }
+      
+      // Replace all assets
+      await tx.delete(projectAssets).where(eq(projectAssets.projectId, projectId));
+      const insertedAssets: ProjectAsset[] = [];
+      if (assets.length > 0) {
+        for (const asset of assets) {
+          const [inserted] = await tx.insert(projectAssets).values({
+            ...asset,
+            projectId,
+          }).returning();
+          insertedAssets.push(inserted);
+        }
+      }
+      
+      return { 
+        project: updated, 
+        messages: insertedMessages,
+        designs: insertedDesigns,
+        assets: insertedAssets
+      };
     });
   }
 

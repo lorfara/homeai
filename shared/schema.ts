@@ -44,6 +44,7 @@ export const projectDesigns = pgTable("project_designs", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   projectId: varchar("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
   designId: varchar("design_id").notNull(),
+  jobId: varchar("job_id"), // Links design to originating message/job
   imageUrl: text("image_url").notNull(),
   conceptName: text("concept_name").notNull(),
   narrative: text("narrative"),
@@ -75,6 +76,7 @@ export const projectMessages = pgTable("project_messages", {
 export const projectAssets = pgTable("project_assets", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   projectId: varchar("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  jobId: varchar("job_id"), // Links asset to originating message/job
   assetType: text("asset_type").notNull(),
   assetUrl: text("asset_url").notNull(),
   createdAt: timestamp("created_at").defaultNow(),

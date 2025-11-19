@@ -7,7 +7,7 @@ An AI-powered home renovation platform for the Dutch market that assists homeown
 Preferred communication style: Simple, everyday language
 
 ## Recent Changes
-- **November 19, 2025**: Implemented comprehensive authentication and project persistence system. Users can now create accounts using Replit Auth (Google, GitHub, X, Apple, email/password), save renovation projects with full chat history and designs, and resume work later. All project data persists to PostgreSQL with transactional safety. Auto-save functionality preserves progress automatically with 2-second debounce. Projects dashboard displays all user projects with ability to resume or create new ones.
+- **November 19, 2025**: Enhanced project persistence to save ALL user data including designs, photos, budget, and room details. Fixed critical save/load fidelity issues by linking designs and assets to originating messages via jobId field in database schema. Implemented editable project titles with inline editing (pencil icon). Database is now single source of truth for designs/assets - metadata is ignored on load to prevent stale data. All updates use atomic transactions (updateProjectWithMessagesDesignsAndAssets) for data integrity. Users can now fully resume projects with all design variants, uploaded photos, and complete conversation history intact.
 - **November 18, 2025**: Implemented iterative design refinement feature allowing users to select and modify individual design variants with natural language requests, supporting progressive refinement through version tracking (v1→v2→v3→...). Added polling logic with baseline version tracking to correctly detect version increments across multiple modifications. Frontend displays version badges and highlights selected designs with ring borders.
 
 ## System Architecture
@@ -33,7 +33,7 @@ The platform features a conversational chat interface (ChatGPT-style) where inte
     - `PATCH /api/projects/:id`: Updates project metadata and messages atomically using database transaction.
 - **Authentication**: Replit Auth (OAuth) with support for Google, GitHub, X, Apple, and email/password. Session management using PostgreSQL session store (connect-pg-simple). Authentication middleware protects all project endpoints.
 - **Middleware**: `express.json()` and `express.urlencoded()` with a 50MB payload limit for image uploads. `isAuthenticated` middleware for protected routes.
-- **Data Storage**: PostgreSQL database (Neon-backed) using Drizzle ORM. Tables: sessions, users, projects, project_designs, project_messages, project_assets, contractors. All project updates use transactions for data integrity (updateProjectWithMessages wraps project metadata and message replacement in single transaction). Design jobs include structured `DesignVariant` objects with `designId`, `conceptPrompt`, `version`, and `modificationHistory`.
+- **Data Storage**: PostgreSQL database (Neon-backed) using Drizzle ORM. Tables: sessions, users, projects, project_designs, project_messages, project_assets, contractors. Comprehensive atomic transactions ensure data integrity: `updateProjectWithMessagesDesignsAndAssets` wraps project metadata, messages, designs, and assets in single transaction. Designs and assets are linked to originating messages via `jobId` field for proper reconstruction on load. Database is single source of truth - metadata designs/assets are discarded during load to prevent stale data. Design variants include `designId`, `jobId`, `conceptPrompt`, `version`, and `modificationHistory`.
 
 #### AI Conversation System
 - **Chat Assistant**: GPT-4o-mini via OpenAI API for collecting renovation requirements, asking follow-up questions, and summarizing details.
@@ -52,6 +52,8 @@ The platform features a conversational chat interface (ChatGPT-style) where inte
 - **Cost Structure**: Returns total cost, labor/materials split, and itemized breakdown, adjusted for room complexity and style preferences.
 
 ### Feature Specifications
+- **Editable Project Titles**: Inline title editing with pencil icon. Click to edit, save on Enter/blur. Title updates persist immediately via PATCH endpoint.
+- **Comprehensive Project Persistence**: All user progress saves automatically including room type, style, budget, uploaded photos, and generated design variants. jobId-based linking ensures designs and photos correctly associate with their originating messages. Database is single source of truth on reload.
 - **Side-by-Side Design Comparison**: Each design variant includes individual cost breakdowns.
 - **Budget Alignment Notification**: After design generation, displays a helpful notification comparing the user's budget to market prices. Shows one of three messages based on budget scenario: (1) budget below market prices with percentage difference and adjustment suggestions, (2) budget aligns well with market prices, or (3) budget provides flexibility with room for upgrades. Only renders when all designs have valid cost data to ensure accurate guidance.
 - **Iterative Design Refinement**: Users can select any of the 3 generated designs and request modifications using natural language (e.g., "make the backsplash whiter"). The system regenerates only that specific design variant, incrementing its version number (v1→v2→v3) while preserving modification history. Supports unlimited iterations for progressive refinement.

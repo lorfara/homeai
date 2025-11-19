@@ -9,6 +9,8 @@ import { z } from "zod";
 import { jobManager } from "./jobs";
 import { generateThreeDesigns } from "./designGenerator";
 import { setupAuth, isAuthenticated } from "./replitAuth";
+import type { InsertProjectDesign, InsertProjectAsset, InsertProjectMessage } from "@shared/schema";
+import { insertProjectMessageSchema } from "@shared/schema";
 
 const generateDesignSchema = z.object({
   roomType: z.string().min(1, "Room type is required"),
@@ -44,6 +46,146 @@ const designRequestSchema = z.object({
 const regenerateDesignSchema = z.object({
   adjustments: z.string().min(1, "Adjustments description is required"),
 });
+
+// Helper function to extract designs from messages
+function extractDesignsFromMessages(messages: any[]): Omit<InsertProjectDesign, 'projectId'>[] {
+  const designs: Omit<InsertProjectDesign, 'projectId'>[] = [];
+  
+  for (const message of messages) {
+    if (message.designs && Array.isArray(message.designs)) {
+      // Get jobId from message to link designs to their originating message
+      const jobId = message.jobId || null;
+      
+      for (const design of message.designs) {
+        designs.push({
+          designId: design.designId,
+          jobId: jobId, // Link design to originating message
+          imageUrl: design.imageUrl,
+          conceptName: design.conceptName,
+          narrative: design.narrative,
+          conceptPrompt: design.conceptPrompt,
+          version: design.version || 1,
+          modificationHistory: design.modificationHistory || [],
+          costBreakdown: design.costBreakdown,
+          isSelected: 0,
+        });
+      }
+    }
+  }
+  
+  return designs;
+}
+
+// Helper function to extract assets (photos) from messages
+function extractAssetsFromMessages(messages: any[]): Omit<InsertProjectAsset, 'projectId'>[] {
+  const assets: Omit<InsertProjectAsset, 'projectId'>[] = [];
+  
+  for (const message of messages) {
+    // Get jobId from message to link assets to their originating message
+    const jobId = message.jobId || null;
+    
+    // Extract kitchen photo
+    if (message.kitchenPhoto) {
+      assets.push({
+        jobId: jobId,
+        assetType: 'kitchen_photo',
+        assetUrl: message.kitchenPhoto,
+      });
+    }
+    
+    // Extract inspiration images
+    if (message.inspirationImages && Array.isArray(message.inspirationImages)) {
+      for (const imageUrl of message.inspirationImages) {
+        assets.push({
+          jobId: jobId,
+          assetType: 'inspiration_image',
+          assetUrl: imageUrl,
+        });
+      }
+    }
+  }
+  
+  return assets;
+}
+
+// Helper function to reconstruct messages with designs and assets from database
+function reconstructMessagesWithDesignsAndAssets(
+  dbMessages: any[],
+  designs: any[],
+  assets: any[]
+): any[] {
+  // Group designs by jobId for efficient lookup
+  const designsByJobId = new Map<string, any[]>();
+  for (const design of designs) {
+    const jobId = design.jobId || 'no-job';
+    if (!designsByJobId.has(jobId)) {
+      designsByJobId.set(jobId, []);
+    }
+    designsByJobId.get(jobId)!.push(design);
+  }
+  
+  // Group assets by jobId for efficient lookup
+  const assetsByJobId = new Map<string, { kitchenPhoto?: string; inspirationImages: string[] }>();
+  for (const asset of assets) {
+    const jobId = asset.jobId || 'no-job';
+    if (!assetsByJobId.has(jobId)) {
+      assetsByJobId.set(jobId, { inspirationImages: [] });
+    }
+    
+    const jobAssets = assetsByJobId.get(jobId)!;
+    if (asset.assetType === 'kitchen_photo') {
+      jobAssets.kitchenPhoto = asset.assetUrl;
+    } else if (asset.assetType === 'inspiration_image') {
+      jobAssets.inspirationImages.push(asset.assetUrl);
+    }
+  }
+  
+  // Reconstruct messages
+  return dbMessages.map((msg: any) => {
+    // Start with message content from database
+    const message: any = {
+      role: msg.role,
+      content: msg.content,
+      ...(msg.metadata || {}),
+    };
+    
+    // IMPORTANT: Drop any designs/assets from metadata - database is source of truth
+    // This prevents stale data from appearing after load
+    delete message.designs;
+    delete message.kitchenPhoto;
+    delete message.inspirationImages;
+    
+    // Add designs ONLY from database if this message has a jobId and we have matching designs
+    if (message.jobId) {
+      const matchingDesigns = designsByJobId.get(message.jobId);
+      if (matchingDesigns && matchingDesigns.length > 0) {
+        message.designs = matchingDesigns.map(d => ({
+          designId: d.designId,
+          imageUrl: d.imageUrl,
+          conceptName: d.conceptName,
+          narrative: d.narrative,
+          conceptPrompt: d.conceptPrompt,
+          version: d.version,
+          modificationHistory: d.modificationHistory,
+          costBreakdown: d.costBreakdown,
+        }));
+      }
+      
+      // Add photos ONLY from database if this message has matching assets
+      const matchingAssets = assetsByJobId.get(message.jobId);
+      if (matchingAssets) {
+        if (matchingAssets.kitchenPhoto) {
+          message.kitchenPhoto = matchingAssets.kitchenPhoto;
+        }
+        if (matchingAssets.inspirationImages.length > 0) {
+          message.inspirationImages = matchingAssets.inspirationImages;
+        }
+      }
+    }
+    
+    return message;
+  });
+}
 
 export async function registerRoutes(app: Express): Promise<Server> {
   
@@ -138,20 +280,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const dbMessages = await storage.getProjectMessages(project.id);
       const assets = await storage.getProjectAssets(project.id);
 
-      // Reconstruct messages from database with metadata
-      const messages = dbMessages.map((msg: any) => ({
-        role: msg.role,
-        content: msg.content,
-        ...(msg.metadata || {}),
-      }));
+      // Reconstruct messages with designs and assets integrated
+      const messages = reconstructMessagesWithDesignsAndAssets(dbMessages, designs, assets);
 
       res.json({
         success: true,
         project: {
           ...project,
-          designs,
           messages,
-          assets,
         },
       });
     } catch (error: any) {
@@ -185,6 +321,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
           });
         }
         
+        // Extract designs and assets from messages
+        const designs = extractDesignsFromMessages(messages);
+        const assets = extractAssetsFromMessages(messages);
+        
         // Transform and validate messages from frontend format to database format
         const validatedMessages: InsertProjectMessage[] = messages.map(msg => {
           // Extract metadata fields from message object
@@ -203,11 +343,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
           return validated;
         });
 
-        // Use atomic transaction to update project and messages together
-        const result = await storage.updateProjectWithMessages(
+        // Use atomic transaction to update project, messages, designs, and assets together
+        const result = await storage.updateProjectWithMessagesDesignsAndAssets(
           req.params.id,
           projectData,
-          validatedMessages
+          validatedMessages,
+          designs,
+          assets
         );
         
         return res.json({ 
