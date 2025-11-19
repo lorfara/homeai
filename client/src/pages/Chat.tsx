@@ -790,16 +790,6 @@ export default function Chat() {
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => setShowSaveDialog(true)}
-                  disabled={messages.length <= 1}
-                  data-testid="button-save-project"
-                >
-                  <Save className="w-4 h-4 mr-2" />
-                  {currentProjectId ? "Rename" : "Save"}
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
                   onClick={() => window.location.href = "/api/logout"}
                   data-testid="button-logout"
                 >
