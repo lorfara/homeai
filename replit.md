@@ -1,7 +1,7 @@
 # AI Renovation Advisor
 
 ## Overview
-An AI-powered home renovation platform for the Dutch market that assists homeowners with planning renovations, visualizing designs, estimating costs, and connecting with verified contractors. The platform offers AI-generated design mockups, detailed cost breakdowns, and contractor matching to provide a comprehensive renovation planning experience. It aims to transform existing spaces by applying design concepts directly to user-uploaded photos, providing realistic visualizations.
+An AI-powered home renovation platform for the US market that assists homeowners with planning renovations, visualizing designs, estimating costs, and connecting with verified contractors. The platform offers AI-generated design mockups, detailed cost breakdowns, and contractor matching to provide a comprehensive renovation planning experience. It aims to transform existing spaces by applying design concepts directly to user-uploaded photos, providing realistic visualizations.
 
 ## User Preferences
 Preferred communication style: Simple, everyday language
@@ -40,7 +40,7 @@ The platform features a conversational chat interface (ChatGPT-style) where inte
 
 #### AI Conversation System
 - **Chat Assistant**: GPT-4o-mini via OpenAI API for collecting renovation requirements, asking follow-up questions, and summarizing details.
-- **Information Extraction**: Shared logic to process messages (in reverse order for recency) and extract room type, style, and budget. Budget extraction supports multiple formats: (1) currency symbols (€25000, €25,000), (2) keyword-based (budget of 25000, 25000 euro), (3) plain numbers when it's the only content in a message (25000), with enforced 1k-100k range to prevent false positives.
+- **Information Extraction**: Shared logic to process messages (in reverse order for recency) and extract room type, style, and budget. Budget extraction supports multiple formats: (1) currency symbols ($25000, $25,000), (2) keyword-based (budget of 25000, 25000 dollars), (3) plain numbers when it's the only content in a message (25000), with enforced 1k-100k range to prevent false positives.
 - **Confirmation Flow**: Button-based system ("Generate 3 Designs", "Modify Details") ensuring explicit user confirmation before design generation.
 
 #### AI Design Generation
