@@ -387,69 +387,69 @@ export class DatabaseStorage implements IStorage {
     const sampleContractors = [
       {
         id: randomUUID(),
-        name: "Jan van der Berg",
+        name: "Mike Johnson",
         specialization: "Kitchen Renovation",
-        location: "Amsterdam",
+        location: "Los Angeles, CA",
         rating: 5,
         projectsCompleted: 127,
         yearsExperience: 15,
-        profileImageUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=jan",
-        bio: "Specialist in modern kitchen designs with sustainable materials. Award-winning contractor with focus on Dutch homes."
+        profileImageUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=mike",
+        bio: "Specialist in modern kitchen designs with sustainable materials. Award-winning contractor serving Southern California."
       },
       {
         id: randomUUID(),
-        name: "Sophie de Vries",
+        name: "Sarah Williams",
         specialization: "Bathroom Remodeling",
-        location: "Rotterdam",
+        location: "New York, NY",
         rating: 5,
         projectsCompleted: 89,
         yearsExperience: 12,
-        profileImageUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=sophie",
+        profileImageUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=sarah",
         bio: "Expert in luxury bathroom transformations. Specialized in spa-style bathrooms and water-efficient fixtures."
       },
       {
         id: randomUUID(),
-        name: "Lars Jansen",
+        name: "David Martinez",
         specialization: "Living Room Design",
-        location: "Utrecht",
+        location: "Chicago, IL",
         rating: 4,
         projectsCompleted: 156,
         yearsExperience: 18,
-        profileImageUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=lars",
-        bio: "Creating warm, functional living spaces. Expert in open-plan concepts and Scandinavian design aesthetics."
+        profileImageUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=david",
+        bio: "Creating warm, functional living spaces. Expert in open-plan concepts and modern design aesthetics."
       },
       {
         id: randomUUID(),
-        name: "Emma Bakker",
+        name: "Emily Thompson",
         specialization: "Complete Home Renovation",
-        location: "Den Haag",
+        location: "Houston, TX",
         rating: 5,
         projectsCompleted: 203,
         yearsExperience: 22,
-        profileImageUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=emma",
-        bio: "Full-service renovation specialist. From concept to completion, delivering dream homes across the Netherlands."
+        profileImageUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=emily",
+        bio: "Full-service renovation specialist. From concept to completion, delivering dream homes across Texas."
       },
       {
         id: randomUUID(),
-        name: "Thomas Peters",
+        name: "James Anderson",
         specialization: "Kitchen Renovation",
-        location: "Eindhoven",
+        location: "Phoenix, AZ",
         rating: 4,
         projectsCompleted: 94,
         yearsExperience: 10,
-        profileImageUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=thomas",
+        profileImageUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=james",
         bio: "Modern kitchen specialist with expertise in smart home integration and energy-efficient appliances."
       },
       {
         id: randomUUID(),
-        name: "Lisa Smit",
+        name: "Jessica Brown",
         specialization: "Bathroom Remodeling",
-        location: "Amsterdam",
+        location: "San Francisco, CA",
         rating: 5,
         projectsCompleted: 112,
         yearsExperience: 14,
-        profileImageUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=lisa",
-        bio: "Bathroom renovation expert focusing on accessibility and contemporary Dutch design trends."
+        profileImageUrl: "https://api.dicebear.com/7.x/avataaars/svg?seed=jessica",
+        bio: "Bathroom renovation expert focusing on accessibility and contemporary American design trends."
       }
     ];
 

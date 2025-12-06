@@ -155,7 +155,7 @@ export function RenovationWizard() {
                   <div className="flex justify-between items-baseline">
                     <Label>Your Budget</Label>
                     <span className="text-3xl font-semibold text-primary" data-testid="text-wizard-budget">
-                      €{budget[0].toLocaleString()}
+                      ${budget[0].toLocaleString()}
                     </span>
                   </div>
                   <Slider
@@ -167,8 +167,8 @@ export function RenovationWizard() {
                     data-testid="slider-wizard-budget"
                   />
                   <div className="flex justify-between text-sm text-muted-foreground">
-                    <span>€5,000</span>
-                    <span>€50,000</span>
+                    <span>$5,000</span>
+                    <span>$50,000</span>
                   </div>
                 </div>
 
@@ -208,21 +208,21 @@ export function RenovationWizard() {
                       <div className="flex justify-between items-baseline">
                         <span className="text-muted-foreground">Estimated Total Cost:</span>
                         <span className="text-primary font-semibold text-2xl" data-testid="text-estimated-cost">
-                          €{designData.estimatedCost.toLocaleString()}
+                          ${designData.estimatedCost.toLocaleString()}
                         </span>
                       </div>
                       <div className="flex justify-between text-sm">
                         <span className="text-muted-foreground">Labor:</span>
-                        <span>€{designData.costBreakdown.baseLabor.toLocaleString()}</span>
+                        <span>${designData.costBreakdown.baseLabor.toLocaleString()}</span>
                       </div>
                       <div className="flex justify-between text-sm">
                         <span className="text-muted-foreground">Materials:</span>
-                        <span>€{designData.costBreakdown.materials.toLocaleString()}</span>
+                        <span>${designData.costBreakdown.materials.toLocaleString()}</span>
                       </div>
                       {Object.entries(designData.costBreakdown.breakdown).map(([key, value]) => (
                         <div key={key} className="flex justify-between text-sm text-muted-foreground">
                           <span className="capitalize">{key}:</span>
-                          <span>€{value.toLocaleString()}</span>
+                          <span>${value.toLocaleString()}</span>
                         </div>
                       ))}
                     </div>

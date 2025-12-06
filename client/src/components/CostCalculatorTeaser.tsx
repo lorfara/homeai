@@ -59,7 +59,7 @@ export function CostCalculatorTeaser() {
                 <div className="flex justify-between items-center">
                   <label className="text-sm font-medium">Budget Range</label>
                   <span className="text-2xl font-semibold text-primary" data-testid="text-budget-amount">
-                    €{budget[0].toLocaleString()}
+                    ${budget[0].toLocaleString()}
                   </span>
                 </div>
                 <Slider
@@ -71,8 +71,8 @@ export function CostCalculatorTeaser() {
                   data-testid="slider-budget"
                 />
                 <div className="flex justify-between text-xs text-muted-foreground">
-                  <span>€5,000</span>
-                  <span>€50,000</span>
+                  <span>$5,000</span>
+                  <span>$50,000</span>
                 </div>
               </div>
 
@@ -81,19 +81,19 @@ export function CostCalculatorTeaser() {
                 <div className="space-y-3">
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">Materials</span>
-                    <span className="font-medium" data-testid="text-materials-cost">€{Math.round(budget[0] * 0.6).toLocaleString()}</span>
+                    <span className="font-medium" data-testid="text-materials-cost">${Math.round(budget[0] * 0.6).toLocaleString()}</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">Labor</span>
-                    <span className="font-medium" data-testid="text-labor-cost">€{Math.round(budget[0] * 0.35).toLocaleString()}</span>
+                    <span className="font-medium" data-testid="text-labor-cost">${Math.round(budget[0] * 0.35).toLocaleString()}</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">Permits & Fees</span>
-                    <span className="font-medium" data-testid="text-fees-cost">€{Math.round(budget[0] * 0.05).toLocaleString()}</span>
+                    <span className="font-medium" data-testid="text-fees-cost">${Math.round(budget[0] * 0.05).toLocaleString()}</span>
                   </div>
                   <div className="border-t pt-3 flex justify-between font-semibold text-lg">
                     <span>Total Estimate</span>
-                    <span className="text-primary" data-testid="text-total-cost">€{budget[0].toLocaleString()}</span>
+                    <span className="text-primary" data-testid="text-total-cost">${budget[0].toLocaleString()}</span>
                   </div>
                 </div>
               </div>

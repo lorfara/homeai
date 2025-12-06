@@ -9,12 +9,12 @@ import officeImage from "@assets/generated_images/Scandinavian_home_office_113e7
 
 export function DesignGallery() {
   const designs = [
-    { image: kitchenImage, title: "Modern Kitchen", style: "Modern", room: "Kitchen", budget: "€25,000" },
-    { image: livingRoomImage, title: "Contemporary Living", style: "Contemporary", room: "Living Room", budget: "€18,000" },
-    { image: bathroomImage, title: "Luxe Bathroom", style: "Modern", room: "Bathroom", budget: "€15,000" },
-    { image: bedroomImage, title: "Classic Bedroom", style: "Traditional", room: "Bedroom", budget: "€12,000" },
-    { image: loftImage, title: "Industrial Loft", style: "Industrial", room: "Open Plan", budget: "€35,000" },
-    { image: officeImage, title: "Scandinavian Office", style: "Scandinavian", room: "Home Office", budget: "€8,000" },
+    { image: kitchenImage, title: "Modern Kitchen", style: "Modern", room: "Kitchen", budget: "$25,000" },
+    { image: livingRoomImage, title: "Contemporary Living", style: "Contemporary", room: "Living Room", budget: "$18,000" },
+    { image: bathroomImage, title: "Luxe Bathroom", style: "Modern", room: "Bathroom", budget: "$15,000" },
+    { image: bedroomImage, title: "Classic Bedroom", style: "Traditional", room: "Bedroom", budget: "$12,000" },
+    { image: loftImage, title: "Industrial Loft", style: "Industrial", room: "Open Plan", budget: "$35,000" },
+    { image: officeImage, title: "Scandinavian Office", style: "Scandinavian", room: "Home Office", budget: "$8,000" },
   ];
 
   return (

@@ -53,9 +53,9 @@ export function extractRenovationDetails(messages: Message[]): RenovationDetails
     const content = message.content.toLowerCase();
     
     // First try: Match numbers with explicit indicators
-    // - Currency: €25000, 25000 euros, 25000€
+    // - Currency: $25000, 25000 dollars, 25000$
     // - Budget keywords: "budget is 25000", "my budget: 25000", "cost is 25000", "spend 25000"
-    const explicitBudgetMatch = content.match(/(?:€\s*(\d{1,}(?:[,.\s]\d{3})*(?:[,.\s]\d{2})?)|(\d{1,}(?:[,.\s]\d{3})*(?:[,.\s]\d{2})?)\s*(?:euros?|€)|(?:budget|cost|spend)[\s:]+(?:is|of)?\s*(\d{1,}(?:[,.\s]\d{3})*(?:[,.\s]\d{2})?)|(\d{1,}(?:[,.\s]\d{3})*(?:[,.\s]\d{2})?)\s+(?:budget|cost))/);
+    const explicitBudgetMatch = content.match(/(?:\$\s*(\d{1,}(?:[,.\s]\d{3})*(?:[,.\s]\d{2})?)|(\d{1,}(?:[,.\s]\d{3})*(?:[,.\s]\d{2})?)\s*(?:dollars?|\$)|(?:budget|cost|spend)[\s:]+(?:is|of)?\s*(\d{1,}(?:[,.\s]\d{3})*(?:[,.\s]\d{2})?)|(\d{1,}(?:[,.\s]\d{3})*(?:[,.\s]\d{2})?)\s+(?:budget|cost))/);
     if (explicitBudgetMatch) {
       // Extract the matched number from whichever group matched
       const budgetStr = (explicitBudgetMatch[1] || explicitBudgetMatch[2] || explicitBudgetMatch[3] || explicitBudgetMatch[4]).replace(/[,.\s]/g, "");

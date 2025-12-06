@@ -140,7 +140,7 @@ export default function Projects() {
                     <div className="flex items-center gap-2">
                       <span className="text-sm text-muted-foreground">Budget:</span>
                       <Badge variant="secondary" data-testid={`badge-budget-${project.id}`}>
-                        €{project.budget.toLocaleString()}
+                        ${project.budget.toLocaleString()}
                       </Badge>
                     </div>
                   )}

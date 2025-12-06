@@ -905,16 +905,16 @@ export default function Chat() {
                                   <div className="flex justify-between text-sm font-bold">
                                     <span>Total</span>
                                     <span data-testid={`text-cost-${designIndex}`}>
-                                      €{design.costBreakdown.total?.toLocaleString() || "0"}
+                                      ${design.costBreakdown.total?.toLocaleString() || "0"}
                                     </span>
                                   </div>
                                   <div className="flex justify-between text-xs text-muted-foreground">
                                     <span>Labor</span>
-                                    <span>€{design.costBreakdown.labor?.toLocaleString() || "0"}</span>
+                                    <span>${design.costBreakdown.labor?.toLocaleString() || "0"}</span>
                                   </div>
                                   <div className="flex justify-between text-xs text-muted-foreground">
                                     <span>Materials</span>
-                                    <span>€{design.costBreakdown.materials?.toLocaleString() || "0"}</span>
+                                    <span>${design.costBreakdown.materials?.toLocaleString() || "0"}</span>
                                   </div>
                                   {design.costBreakdown.breakdown && (
                                     <details className="text-xs">
@@ -925,7 +925,7 @@ export default function Chat() {
                                         {Object.entries(design.costBreakdown.breakdown).map(([item, cost]) => (
                                           <div key={item} className="flex justify-between">
                                             <span className="capitalize">{item}</span>
-                                            <span>€{(cost as number)?.toLocaleString() || "0"}</span>
+                                            <span>${(cost as number)?.toLocaleString() || "0"}</span>
                                           </div>
                                         ))}
                                       </div>
@@ -974,21 +974,21 @@ export default function Chat() {
                             <p className="text-sm text-muted-foreground leading-relaxed">
                               {budgetBelowLowest && (
                                 <>
-                                  Your budget of <strong>€{message.userBudget.toLocaleString()}</strong> is below current market prices for this type of renovation. 
+                                  Your budget of <strong>${message.userBudget.toLocaleString()}</strong> is below current market prices for this type of renovation. 
                                   These designs reflect typical costs, which are about {percentageDiff}% higher than your budget. 
                                   You might consider adjusting your budget or scaling back the renovation scope to match available funds.
                                 </>
                               )}
                               {budgetInRange && (
                                 <>
-                                  Your budget of <strong>€{message.userBudget.toLocaleString()}</strong> aligns well with current market prices! 
+                                  Your budget of <strong>${message.userBudget.toLocaleString()}</strong> aligns well with current market prices! 
                                   The "Modern Minimalism" design offers the most cost-effective option, while other designs provide premium finishes 
                                   that may require a modest budget increase.
                                 </>
                               )}
                               {budgetAboveHighest && (
                                 <>
-                                  Great news! Your budget of <strong>€{message.userBudget.toLocaleString()}</strong> gives you flexibility. 
+                                  Great news! Your budget of <strong>${message.userBudget.toLocaleString()}</strong> gives you flexibility. 
                                   All these designs fit comfortably within your budget, leaving room for upgrades, premium materials, 
                                   or unexpected costs that often arise during renovations.
                                 </>
@@ -1190,7 +1190,7 @@ export default function Chat() {
                             <span className="capitalize">{message.confirmationDetails.style}</span>
                           </p>
                           <p>
-                            <span className="font-medium">Budget:</span> €{message.confirmationDetails.budget?.toLocaleString()}
+                            <span className="font-medium">Budget:</span> ${message.confirmationDetails.budget?.toLocaleString()}
                           </p>
                           {message.kitchenPhoto && (
                             <p className="text-muted-foreground">✓ Space photo included</p>
